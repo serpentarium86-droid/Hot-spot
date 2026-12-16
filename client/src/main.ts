@@ -6,7 +6,8 @@ import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/800.css';
 import './ui/styles.css';
-import { bakeAll } from './assets/Textures';
+import { bakeAll, tex, TEXTURE_NAMES } from './assets/Textures';
+import { GEAR_ICONS, WEAPON_ICONS } from './ui/icons';
 import { loadQuality } from './engine/Quality';
 import { Game } from './engine/Game';
 
@@ -27,7 +28,7 @@ async function boot(): Promise<void> {
   await new Promise((r) => setTimeout(r, 30)); // дать браузеру перерисовать полосу
   const game = new Game(document.getElementById('view') as HTMLElement);
   // ?debug в адресе — доступ к игре из консоли браузера (для отладки)
-  if (new URLSearchParams(location.search).has('debug')) (window as unknown as { game: Game }).game = game;
+  if (new URLSearchParams(location.search).has('debug')) Object.assign(window as object, { game, debugAssets: { tex, TEXTURE_NAMES, WEAPON_ICONS, GEAR_ICONS } });
   await game.start();
 }
 

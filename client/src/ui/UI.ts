@@ -108,6 +108,8 @@ export class UI {
     fps.onchange = () => { localStorage.setItem('stats', fps.checked ? '1' : '0'); h.stats(fps.checked); };
 
     $('btnMenu').onclick = () => h.leave();
+    $('coachOk').onclick = () => this.coach(false);
+    $('btnTutorial').onclick = () => { localStorage.removeItem('tutorialDone'); this.openSettings(false); this.toast('Подсказки появятся в начале боя'); };
     $('btnResults').onclick = () => { $('results').classList.remove('show'); };
     addEventListener('resize', () => { this.resizeJoy(); this.moveTabIndicator(); });
     this.resizeJoy();
@@ -149,16 +151,35 @@ export class UI {
     ind.style.transform = `translateX(${on.offsetLeft}px)`;
   }
 
-  private openSettings(on: boolean): void { $('settings').classList.toggle('show', on); }
+  private openSettings(on: boolean): void {
+    $('settings').classList.toggle('show', on);
+    $('btnSettings').classList.toggle('on', on);
+  }
+
+  /**
+   * Обучение управлению: показывается в первом бою (и по кнопке в настройках).
+   * Прячется по «Понятно» или само, когда игрок попробовал оба джойстика.
+   */
+  coach(on: boolean): void {
+    const c = $('coach');
+    if (on && localStorage.getItem('tutorialDone')) return;
+    c.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
+    c.classList.toggle('on', on);
+    if (!on) localStorage.setItem('tutorialDone', '1');
+  }
+  get coaching(): boolean { return $('coach').classList.contains('on'); }
   private markQuality(q: string): void {
     document.querySelectorAll<HTMLElement>('#qualitySeg [data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === q));
   }
 
   status(text: string): void { $('status').textContent = text; }
 
+  /** Уведомление: тип (успех / ошибка / инфо) определяется по тексту сервера. */
   toast(text: string): void {
     const t = $('toast');
-    t.textContent = text; t.classList.add('on');
+    const kind = /Не хватает|не удалось|ошибк/i.test(text) ? 'error' : /Подобрано|куплено|сохран/i.test(text) ? 'success' : 'info';
+    t.className = `on ${kind}`;
+    $('toastText').textContent = text;
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 2200);
     pop(t, 1.06);
@@ -207,6 +228,8 @@ export class UI {
     $('mapNext').textContent = m.nextMap && MAPS[m.nextMap] ? `Следующая: ${MAPS[m.nextMap].name}` : '';
     $('hudMap').textContent = map ? `${map.name} · Deathmatch` : '';
     $('botsN').textContent = String(m.bots);
+    ($('botsMinus') as HTMLButtonElement).disabled = m.bots <= 0;
+    ($('botsPlus') as HTMLButtonElement).disabled = m.bots >= 8;
     const playing = m.phase === 'play';
     ($('btnPlay') as HTMLButtonElement).disabled = !playing;
     $('playHint').textContent = playing ? `Deathmatch · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин` : 'Идёт подведение итогов…';
@@ -216,6 +239,14 @@ export class UI {
   private renderShop(animate: boolean): void {
     if (!this.profile || !this.loadout) return;
     const money = this.profile.money;
+    // «с чем идёшь в бой»: оружие + снаряжение маленькими иконками
+    const kit = $('kit');
+    const kitKey = this.loadout.weapon + '|' + this.loadout.gear.join(',');
+    if (kit.dataset.k !== kitKey) {
+      kit.dataset.k = kitKey;
+      kit.innerHTML = `<span class="kw">${WEAPON_ICONS[this.loadout.weapon]}</span>` + this.loadout.gear.map((g) => `<span class="kg">${GEAR_ICONS[g]}</span>`).join('');
+      pop(kit, 1.08);
+    }
     const box = $('shopCards');
     let html = '';
     if (this.tab === 'weapons') {
@@ -444,19 +475,35 @@ export class UI {
   // ===== Итоги =====
   results(m: MatchInfo, myName: string): void {
     if (!m.results) return;
-    const rows = m.results.map((r, i) => `<tr class="${!r.bot && r.name === myName ? 'me' : ''}" style="animation-delay:${i * 70}ms">
-      <td>${i + 1}</td><td><span class="dot" style="background:${r.color}"></span>${r.name.replace(/[<>&]/g, '')}${r.bot ? ' 🤖' : ''}</td><td>${r.kills}</td><td>${r.deaths}</td></tr>`).join('');
+    const rows = m.results.map((r, i) => `<tr class="${!r.bot && r.name === myName ? 'me' : ''}" style="animation-delay:${200 + i * 70}ms">
+      <td><span class="place p${i + 1}">${i + 1}</span></td><td><span class="dot" style="background:${r.color}"></span>${r.name.replace(/[<>&]/g, '')}${r.bot ? ' <small class="tag-bot">бот</small>' : ''}</td><td>${r.kills}</td><td>${r.deaths}</td></tr>`).join('');
     $('resTable').innerHTML = `<tr><th>#</th><th>Игрок</th><th>Убийств</th><th>Смертей</th></tr>${rows}`;
-    const winner = m.results[0];
-    const iWon = !!winner && !winner.bot && winner.name === myName;
-    $('resTitle').textContent = iWon ? 'Победа!' : 'Итоги матча';
+    const idx = m.results.findIndex((r) => !r.bot && r.name === myName);
+    const mine = idx >= 0 ? m.results[idx] : null;
+    const iWon = idx === 0;
+    const sheet = $('results').querySelector('.sheet')!;
+    sheet.classList.toggle('win', iWon);
+    sheet.classList.toggle('lose', !!mine && !iWon);
+    // эмблема: лавровый венок со звездой (победа), шеврон с местом (остальные)
+    $('resEmblem').innerHTML = iWon
+      ? `<svg viewBox="0 0 64 64"><path d="M32 6l7 14 15 2-11 10 3 15-14-7-14 7 3-15-11-10 15-2z" fill="#ffc845" stroke="#7a4a00" stroke-width="2"/><path d="M10 36c2 12 10 20 22 22M54 36c-2 12-10 20-22 22" stroke="#f2a33a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`
+      : `<svg viewBox="0 0 64 64"><path d="M8 12h48v28L32 58 8 40z" fill="#3a2e4f" stroke="#8e8f86" stroke-width="2"/><text x="32" y="38" text-anchor="middle" font-family="Russo One" font-size="22" fill="#f4ead8">${mine ? idx + 1 : '–'}</text></svg>`;
+    $('resTitle').textContent = iWon ? 'ПОБЕДА' : mine ? `${idx + 1} МЕСТО` : 'ИТОГИ МАТЧА';
+    $('resSub').textContent = iWon ? `Лучший из ${m.results.length} бойцов · +${CONFIG.REWARD.win} ₵ за победу`
+      : mine ? `из ${m.results.length} бойцов · отставание от лидера: ${m.results[0].kills - mine.kills} фраг.` : 'Ты не участвовал в этом матче';
+    $('resStats').innerHTML = mine
+      ? [['Убийств', mine.kills], ['Смертей', mine.deaths], ['У/С', (mine.kills / Math.max(1, mine.deaths)).toFixed(1)]].map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')
+      : '';
+    $('resStats').style.display = mine ? '' : 'none';
+    $('resEarned').style.display = mine ? '' : 'none';
     $('resNext').textContent = MAPS[m.nextMap] ? `Следующая карта: ${MAPS[m.nextMap].name}` : '';
     $('results').classList.add('show');
+    if (!reduced()) $('resEmblem').animate([{ transform: 'scale(0) rotate(-30deg)', opacity: 0 }, { transform: 'scale(1.15) rotate(6deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: EASE.out, delay: 150, fill: 'backwards' });
     audio.matchEnd(iWon);
     const earned = $('resMoney');
     earned.dataset.v = '0'; earned.textContent = '+0';
     this.updateEarned();
-    if (iWon) setTimeout(() => sparkle($('resTitle'), 16), 300);
+    if (iWon) setTimeout(() => sparkle($('resEmblem'), 18), 600);
   }
 }
 

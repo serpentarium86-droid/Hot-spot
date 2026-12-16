@@ -353,3 +353,86 @@ body.lowfx .play::after, body.lowfx .dune { animation: none; }
 /* карточки не сжимаются по высоте (overflow:hidden у кнопок иначе разрешает им схлопнуться) */
 .cards { grid-auto-rows: max-content; }
 .card > * { flex-shrink: 0; }
+
+/* =====================================================================
+   ДИЗАЙН-СИСТЕМА: СОСТОЯНИЯ ЭЛЕМЕНТОВ
+   обычное → наведение → нажатие → выбрано/активно → выключено → фокус с клавиатуры
+   ===================================================================== */
+button:disabled, .step:disabled { opacity: .35; filter: grayscale(.6); pointer-events: none; }
+button:focus-visible, .card:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-btn.on { background: var(--accent); color: #2a1606; border-color: var(--accent); }
+.card.poor b, .card.poor .price { opacity: .7; }
+.card.poor .price::after { content: ' · не хватает'; font-weight: 600; color: var(--danger); font-size: 11px; }
+.card.owned b { color: var(--accent); }
+.ghost { border: 1px solid var(--line); background: rgba(255,255,255,.04); border-radius: 12px; padding: 10px; font-weight: 700; color: #f4ead8; min-height: 42px; }
+.ghost:active { transform: scale(.97); }
+
+/* снаряжение «в бой» рядом с вкладками */
+.kit { margin-left: auto; display: flex; gap: 4px; align-items: center; padding: 3px 8px; border-radius: 99px; background: rgba(0,0,0,.3); border: 1px solid var(--line); }
+.kit span { display: grid; place-items: center; height: 26px; }
+.kit .kw svg { width: 56px; height: 20px; }
+.kit .kg svg { width: 34px; height: 22px; }
+
+/* уведомления: значок и цвет по типу */
+#toast { display: flex; align-items: center; gap: 8px; }
+#toast .ico { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 900 12px/1 'Inter'; font-style: normal; }
+#toast.info { border-color: var(--sky); } #toast.info .ico { background: var(--sky); } #toast.info .ico::before { content: 'i'; }
+#toast.success { border-color: #5fd35f; } #toast.success .ico { background: #5fd35f; color: #10300f; } #toast.success .ico::before { content: '✓'; }
+#toast.error { border-color: var(--danger); } #toast.error .ico { background: var(--danger); } #toast.error .ico::before { content: '!'; }
+
+/* обучение управлению */
+.coach { position: absolute; inset: 0; display: none; pointer-events: none; background: rgba(10,10,20,.35); }
+.coach.on { display: block; animation: panelIn .5s var(--ease) both; }
+.coach .zone { position: absolute; top: 18%; bottom: 18%; width: 42%; border: 2px dashed rgba(255,255,255,.35); border-radius: 22px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 12px; font-family: 'Inter'; }
+.coach .zone b { font: 400 20px 'Russo One'; color: #fff; text-shadow: 0 2px 6px #000; }
+.coach .zone span { font-size: 13px; max-width: 220px; color: #f4ead8; text-shadow: 0 1px 3px #000; }
+.coach .move { left: 4%; } .coach .aim { right: 4%; border-color: rgba(242,163,58,.6); }
+.coach .pc { left: 50%; transform: translateX(-50%); width: min(520px, 80%); top: 30%; bottom: auto; }
+.coach.touch .pc, .coach:not(.touch) .move, .coach:not(.touch) .aim { display: none; }
+.coach .finger { position: relative; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); }
+.coach .finger i { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: rgba(255,255,255,.85); animation: fingerMove 2.2s ease-in-out infinite; }
+.coach .aim .finger i { background: var(--accent); animation-name: fingerAim; }
+@keyframes fingerMove { 0%, 100% { transform: none; } 25% { transform: translate(16px, -10px); } 50% { transform: translate(-14px, -14px); } 75% { transform: translate(-8px, 14px); } }
+@keyframes fingerAim { 0%, 100% { transform: none; } 40% { transform: translate(14px, -8px); } 60% { transform: translate(26px, -14px); box-shadow: 0 0 0 6px rgba(229,72,59,.5); } }
+.coach kbd { display: inline-block; min-width: 22px; padding: 2px 5px; margin: 0 1px; border-radius: 5px; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); font: 700 12px 'Inter'; }
+.coach .primary { position: absolute; left: 50%; bottom: max(70px, calc(env(safe-area-inset-bottom) + 70px)); transform: translateX(-50%); pointer-events: auto; min-width: 160px; min-height: 44px; }
+.coach .primary:active { transform: translateX(-50%) scale(.95); }
+
+/* итоги: победа / место */
+.res-head { display: flex; align-items: center; gap: 14px; }
+.emblem { width: 64px; height: 64px; flex: 0 0 64px; }
+.emblem svg { width: 100%; height: 100%; }
+.res-head h2 { font-size: 28px; letter-spacing: .04em; }
+.res-sub { margin: 2px 0 0; font-size: 13px; opacity: .75; }
+.sheet.win { border-color: rgba(255,200,69,.55); background: radial-gradient(ellipse at 20% 0%, rgba(255,200,69,.22), transparent 60%), linear-gradient(180deg, rgba(40,36,60,.97), rgba(22,22,36,.97)); }
+.sheet.win h2 { color: var(--gold); text-shadow: 0 0 20px rgba(255,200,69,.45); }
+.sheet.lose h2 { color: #f4ead8; }
+.res-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.res-stats div { text-align: center; background: rgba(0,0,0,.25); border-radius: 10px; padding: 6px; }
+.res-stats b { display: block; font: 400 22px 'Russo One'; }
+.res-stats small { font-size: 11px; opacity: .65; text-transform: uppercase; letter-spacing: .06em; }
+.place { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-weight: 800; font-size: 12px; background: rgba(255,255,255,.08); }
+.place.p1 { background: var(--gold); color: #3a2200; } .place.p2 { background: #c9ced6; color: #222; } .place.p3 { background: #c98a55; color: #2a1606; }
+.tag-bot { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.1); opacity: .8; }
+@media (max-height: 460px) {
+  .res-head .emblem { width: 44px; height: 44px; flex-basis: 44px; }
+  .res-head h2 { font-size: 22px; }
+  .sheet { gap: 8px; padding: 12px 16px; }
+  #resTable td, #resTable th { padding: 3px 8px; }
+  .res-stats b { font-size: 18px; }
+  .kit .kw svg { width: 44px; } .kit .kg svg { width: 26px; }
+  .coach .zone span { font-size: 12px; }
+}
+/* лента карточек не должна распирать колонку магазина за край экрана */
+.menu-body > * { min-width: 0; }
+.tabs { min-width: 0; }
+.kit { flex-shrink: 1; min-width: 0; overflow: hidden; }
+/* кнопка окна всегда видна, даже если содержимое прокручивается */
+.sheet > .primary { position: sticky; bottom: 0; box-shadow: 0 -8px 16px rgba(22,22,36,.9); }
+@media (max-height: 460px) {
+  #resNext { display: none; }
+  .earned { padding: 4px 10px; } .earned b { font-size: 20px; }
+  .res-stats div { padding: 3px; }
+  .res-sub { font-size: 12px; }
+}

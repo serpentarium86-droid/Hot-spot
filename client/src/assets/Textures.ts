@@ -210,14 +210,56 @@ export const TEXTURE_NAMES = Object.keys(RECIPES) as TexName[];
 
 const cache = new Map<string, PbrSet>();
 
+/**
+ * Свои картинки вместо процедурных (необязательно).
+ * Положи PNG в client/public/textures/<имя>/<имя>_<канал>.png и перечисли их в client/public/textures/manifest.json:
+ *   { "sand": ["albedo", "normal"], "wood": ["albedo"] }
+ * Каналы: albedo (цвет), normal, roughness, ao. Чего нет в манифесте — рисуется кодом, как раньше.
+ * Картинки должны быть бесшовными (tileable), иначе на полу будут видны стыки.
+ */
+type Channel = 'albedo' | 'normal' | 'roughness' | 'ao';
+const SLOT: Record<Channel, keyof Pick<PbrSet, 'map' | 'normalMap' | 'roughnessMap' | 'aoMap'>> = { albedo: 'map', normal: 'normalMap', roughness: 'roughnessMap', ao: 'aoMap' };
+
+async function loadOverrides(onProgress: (k: number) => void): Promise<void> {
+  let manifest: Record<string, Channel[]>;
+  try {
+    const r = await fetch('textures/manifest.json', { cache: 'no-cache' });
+    if (!r.ok) return;
+    manifest = await r.json() as Record<string, Channel[]>;
+  } catch { return; }
+  const jobs = Object.entries(manifest).flatMap(([name, chans]) => chans.map((ch) => ({ name, ch })))
+    .filter(({ name, ch }) => cache.has(name) && SLOT[ch]);
+  let done = 0;
+  await Promise.all(jobs.map(async ({ name, ch }) => {
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = `textures/${name}/${name}_${ch}.png`;
+      await img.decode();
+      const t = new THREE.Texture(img);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+      t.anisotropy = 8;
+      t.colorSpace = ch === 'albedo' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.needsUpdate = true;
+      cache.get(name)![SLOT[ch]] = t;
+    } catch (e) {
+      console.warn(`Текстура ${name}_${ch}.png не загрузилась, оставляю процедурную`, e);
+    }
+    onProgress(++done / jobs.length);
+  }));
+}
+
 /** Запекает все текстуры по одной, отдавая управление браузеру между ними (для прогресс-бара). */
 export async function bakeAll(size: number, onProgress: (k: number) => void): Promise<void> {
   let i = 0;
   for (const name of TEXTURE_NAMES) {
     if (!cache.has(name)) cache.set(name, bake(size, RECIPES[name]()));
-    onProgress(++i / TEXTURE_NAMES.length);
+    onProgress((++i / TEXTURE_NAMES.length) * 0.9);
     await new Promise((r) => setTimeout(r, 0));
   }
+  await loadOverrides((k) => onProgress(0.9 + k * 0.1));
+  onProgress(1);
 }
 
 export function tex(name: TexName): PbrSet {

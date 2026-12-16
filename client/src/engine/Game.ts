@@ -198,6 +198,7 @@ export class Game {
     if (me && this.ui.screen !== 'game' && s.phase === 'play') {
       this.ui.show('game'); this.input.enabled = true;
       this.ui.markMatchStart();
+      setTimeout(() => this.ui.coach(true), 900);
       this.streak = 0;
       audio.matchStart();
       const map = MAPS[this.mapId];
@@ -500,6 +501,7 @@ export class Game {
       if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire }); }
     }
     this.ui.drawSticks(this.input, inGame);
+    if (inGame && this.ui.coaching && this.input.sticks.move && this.input.sticks.aim) this.ui.coach(false);
 
     // туман войны и миникарта
     if (inGame && meNet?.alive && this.map) this.fow.update(meNet.x, meNet.y, meNet.a);
