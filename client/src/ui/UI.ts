@@ -257,7 +257,7 @@ export class UI {
         const acc = 1 - Math.min(1, w.spread / 0.3);
         const range = Math.min(1, (w.speed * w.life) / 1200);
         html += `<button class="card ${owned ? 'owned' : ''} ${!owned && w.price > money + CONFIG.WEAPONS[this.loadout.weapon].price ? 'poor' : ''}" data-item="${id}">
-          ${WEAPON_ICONS[id]}<b>${w.name}</b><span class="price">${w.price ? w.price + ' ₵' : 'Бесплатно'}</span>
+          <span class="icon-wrap">${WEAPON_ICONS[id]}</span><b>${w.name}</b><span class="price">${w.price ? w.price + ' ₵' : 'Бесплатно'}</span>
           <span class="meter">Урон/с<i style="--v:${Math.round((dps / maxDps) * 100)}%"></i></span>
           <span class="meter">Точность<i style="--v:${Math.round(acc * 100)}%"></i></span>
           <span class="meter">Дальность<i style="--v:${Math.round(range * 100)}%"></i></span>
@@ -267,7 +267,7 @@ export class UI {
       for (const [id, g] of Object.entries(CONFIG.GEAR) as [GearId, typeof CONFIG.GEAR[GearId]][]) {
         const owned = this.loadout.gear.includes(id);
         html += `<button class="card ${owned ? 'owned' : ''} ${!owned && g.price > money ? 'poor' : ''}" data-item="${id}">
-          ${GEAR_ICONS[id]}<b>${g.name}</b><span class="price">${g.price} ₵</span><span class="desc">${g.desc}</span></button>`;
+          <span class="icon-wrap">${GEAR_ICONS[id]}</span><b>${g.name}</b><span class="price">${g.price} ₵</span><span class="desc">${g.desc}</span></button>`;
       }
     }
     box.innerHTML = html;

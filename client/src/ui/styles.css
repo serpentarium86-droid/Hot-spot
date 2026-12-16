@@ -436,3 +436,20 @@ button:focus-visible, .card:focus-visible, input:focus-visible { outline: 2px so
   .res-stats div { padding: 3px; }
   .res-sub { font-size: 12px; }
 }
+
+/* ===== Мультяшные иконки магазина (v10) =====
+   Мягкое золотое свечение под иконкой, объёмная тень, лёгкое покачивание
+   купленной вещи. Только transform/opacity/filter — дёшево для телефона. */
+.card .icon-wrap { display: grid; place-items: center; height: 52px; border-radius: 12px;
+  background: radial-gradient(ellipse 60% 70% at 50% 55%, rgba(255,200,69,.22), transparent 72%); }
+.card .icon-wrap svg { width: 100%; height: 46px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); transition: transform .3s var(--ease); }
+.card:hover .icon-wrap svg { transform: translateY(-2px) scale(1.06) rotate(-2deg); }
+.card.owned .icon-wrap { background: radial-gradient(ellipse 60% 70% at 50% 55%, rgba(255,200,69,.42), transparent 72%); }
+.card.owned .icon-wrap svg { animation: iconBob 2.4s ease-in-out infinite; }
+@keyframes iconBob { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(-2deg); } }
+.cards .card { animation-name: cardPop; animation-duration: .45s; }
+@keyframes cardPop { 0% { opacity: 0; transform: translateY(14px) scale(.92); } 65% { transform: translateY(-3px) scale(1.02); } 100% { opacity: 1; transform: none; } }
+body.lowfx .card .icon-wrap svg { filter: none; }
+body.lowfx .card.owned .icon-wrap svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .card.owned .icon-wrap svg { animation: none; } }
+@media (orientation: landscape) and (max-height: 500px) { .card .icon-wrap { height: 38px; } .card .icon-wrap svg { height: 34px; } }
