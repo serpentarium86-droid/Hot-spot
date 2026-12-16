@@ -10,7 +10,7 @@
   --crosshair: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg stroke='%23000' stroke-opacity='.5' stroke-width='4'%3E%3Cpath d='M16 3v8M16 21v8M3 16h8M21 16h8'/%3E%3C/g%3E%3Cg stroke='%23fff' stroke-width='2'%3E%3Cpath d='M16 3v8M16 21v8M3 16h8M21 16h8'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%23f2a33a'/%3E%3C/svg%3E") 16 16, crosshair;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: #f4ead8;
+html, body { margin: 0; height: 100%; height: 100dvh; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow: hidden; background: var(--night); color: #f4ead8;
   font-family: 'Inter', system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; cursor: var(--cursor); }
 button { font: inherit; color: inherit; cursor: var(--cursor); }
 a { color: var(--accent); }
@@ -98,9 +98,10 @@ body.ingame, body.ingame #view canvas { cursor: var(--crosshair); }
 @keyframes shine { 60%, 100% { transform: translateX(100%); } }
 .play:hover { transform: translateY(-2px); } .play:active { transform: translateY(4px); box-shadow: 0 2px 0 #8c4a1c; }
 .play:disabled { filter: grayscale(.8); opacity: .6; }
-.tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-.tab { border: 0; background: transparent; padding: 6px 12px; border-radius: 99px; font-weight: 700; opacity: .6; transition: all .2s; }
-.tab.on { background: var(--accent); color: #2a1606; opacity: 1; }
+.tabs { position: relative; display: flex; gap: 6px; margin-bottom: 10px; }
+.tab { position: relative; z-index: 1; border: 0; background: transparent; padding: 6px 14px; min-height: 36px; border-radius: 99px; font-weight: 700; opacity: .6; transition: color .25s, opacity .25s; }
+.tab.on { color: #2a1606; opacity: 1; }
+.tab-ind { position: absolute; left: 0; top: 0; height: 100%; border-radius: 99px; background: var(--accent); transition: transform .35s var(--ease), width .35s var(--ease); box-shadow: 0 4px 14px rgba(242,163,58,.35); }
 .cards { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-content: start; padding: 2px; }
 .card { position: relative; text-align: left; border: 1px solid var(--line); background: rgba(0,0,0,.28); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
   transition: transform .2s var(--ease), border-color .2s, background .2s; animation: cardIn .4s var(--ease) both; }
@@ -145,13 +146,13 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 /* ===== HUD ===== */
 #hud { pointer-events: none; font-family: 'Russo One', sans-serif; }
 #hud button { pointer-events: auto; }
-#minimap { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 10px; width: 120px; height: 120px; border-radius: 14px; background: rgba(15,15,25,.55); border: 1px solid var(--line); }
-.hud-top { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); text-align: center; }
+#minimap { position: absolute; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); width: 120px; height: 120px; border-radius: 14px; background: rgba(15,15,25,.55); border: 1px solid var(--line); }
+.hud-top { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); text-align: center; }
 .timer { font-size: 28px; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.4); padding: 2px 16px; background: var(--glass); border-radius: 12px; border: 1px solid var(--line); }
 .timer.urgent { color: var(--danger); animation: pulse 1s infinite; }
 @keyframes pulse { 50% { transform: scale(1.08); } }
 .hud-top .sub { font-family: 'Inter'; font-size: 11px; opacity: .8; margin-top: 3px; text-shadow: 0 1px 2px #000; }
-.hud-right { position: absolute; right: max(10px, env(safe-area-inset-right)); top: 10px; display: flex; gap: 6px; align-items: center; }
+.hud-right { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); display: flex; gap: 6px; align-items: center; }
 .chip { display: flex; align-items: center; gap: 5px; padding: 5px 10px; background: var(--glass); border: 1px solid var(--line); border-radius: 99px; font-size: 15px; }
 .chip svg { width: 16px; height: 16px; } .chip.money b { color: var(--gold); transition: transform .2s; } .chip.money b.bump { transform: scale(1.35); }
 .chip.kd b { color: var(--accent); }
@@ -170,11 +171,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 .hitmark { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; left: 50%; top: 50%; opacity: 0; transition: opacity .2s;
   background: no-repeat center/100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath d='M4 4l8 8M30 4l-8 8M4 30l8-8M30 30l-8-8' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .hitmark.on { opacity: 1; transition: none; } .hitmark.kill { filter: drop-shadow(0 0 4px var(--danger)) sepia(1) saturate(8) hue-rotate(-30deg); }
-.center-msg { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 30px; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,.4), 0 0 30px rgba(0,0,0,.6); opacity: 0; transform: scale(.9); transition: all .3s var(--ease); }
-.center-msg.on { opacity: 1; transform: none; }
-.center-msg small { display: block; font-family: 'Inter'; font-size: 14px; opacity: .8; }
-.board { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-#toast { position: fixed; left: 50%; bottom: 70px; transform: translate(-50%, 20px); z-index: 40; background: var(--glass); border: 1px solid var(--accent); padding: 8px 16px; border-radius: 99px;
+#toast { position: fixed; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 40; background: var(--glass); border: 1px solid var(--accent); padding: 8px 16px; border-radius: 99px;
   font-weight: 700; opacity: 0; transition: all .3s var(--ease); pointer-events: none; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #rotate { display: none; position: fixed; inset: 0; z-index: 60; background: var(--night); place-items: center; text-align: center; font-family: 'Russo One'; font-size: 20px; padding: 30px; }
@@ -210,3 +207,149 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 @media (max-width: 640px) and (orientation: portrait) {
   .menu-body { grid-template-columns: 1fr; overflow: auto; }
 }
+
+
+/* =====================================================================
+   ДВИЖЕНИЕ
+   Токены: короткое 120 мс (нажатие), базовое 240 мс (состояния), длинное 450 мс (экраны).
+   Анимируются только transform / opacity — это не нагружает вёрстку на телефонах.
+   ===================================================================== */
+button, .card { position: relative; overflow: hidden; -webkit-user-select: none; user-select: none; }
+.play { overflow: hidden; }
+/* нажатие: кнопка «проседает», отпускание — пружинит обратно */
+.step, .icon-btn, .primary, .seg button, .tab, .card { transition: transform .12s var(--ease), background .2s, border-color .2s, filter .2s; }
+.step:active, .icon-btn:active, .primary:active, .seg button:active, .card:active { transform: scale(.95); transition-duration: .06s; }
+.ripple { position: absolute; border-radius: 50%; background: rgba(255, 240, 210, .9); pointer-events: none; mix-blend-mode: overlay; }
+.card.owned { animation: none; }
+
+/* логотип на загрузке собирается из двух слов */
+.logo.intro b, .logo.intro span { display: inline-block; animation: logoIn .9s var(--ease) both; font-weight: 400; }
+.logo.intro span { animation-delay: .15s; }
+@keyframes logoIn { from { opacity: 0; transform: translateY(24px) scale(.92); filter: blur(6px); } }
+#loading.show .load-box .bar, #loading.show #loadText { animation: panelIn .6s .3s var(--ease) both; }
+#loading:not(.show) .load-box { transform: translateY(-20px); opacity: 0; transition: all .4s var(--ease); }
+
+/* меню: панели въезжают с разных сторон, при уходе — разъезжаются */
+#menu.show .panel.left { animation: slideL .55s var(--ease) both; }
+#menu.show .panel.shop { animation: slideR .55s .07s var(--ease) both; }
+#menu.show .menu-top { animation: dropIn .5s var(--ease) both; }
+@keyframes slideL { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes slideR { from { opacity: 0; transform: translateX(28px); } }
+@keyframes dropIn { from { opacity: 0; transform: translateY(-16px); } }
+#menu:not(.show) .panel.left { transform: translateX(-30px); transition: transform .4s var(--ease); }
+#menu:not(.show) .panel.shop { transform: translateX(30px); transition: transform .4s var(--ease); }
+
+/* HUD: элементы выезжают от краёв экрана */
+#hud.show #minimap { animation: slideL .5s .15s var(--ease) both; }
+#hud.show .hud-top { animation: hudTop .5s .2s var(--ease) both; }
+#hud.show .hud-right { animation: slideR .5s .25s var(--ease) both; }
+#hud.show .hud-bottom { animation: hudBottom .5s .3s var(--ease) both; }
+@keyframes hudTop { from { opacity: 0; transform: translate(-50%, -24px); } }
+@keyframes hudBottom { from { opacity: 0; transform: translate(-50%, 24px); } }
+
+/* шторка перехода в бой: три диагональные полосы проходят через экран */
+#wipe { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+#wipe i { position: absolute; top: -20%; bottom: -20%; width: 70%; left: -150%; transform: skewX(-18deg); }
+#wipe:not(.run) { visibility: hidden; }
+#wipe i:nth-child(1) { background: var(--accent); }
+#wipe i:nth-child(2) { background: var(--clay); }
+#wipe i:nth-child(3) { background: var(--night); }
+#wipe.run i { animation: wipe .75s var(--ease-in-out, cubic-bezier(.65,0,.35,1)) both; }
+#wipe.run i:nth-child(2) { animation-delay: .06s; }
+#wipe.run i:nth-child(3) { animation-delay: .12s; }
+@keyframes wipe { 0% { left: -110%; } 45%, 55% { left: 5%; width: 100%; } 100% { left: 160%; } }
+
+/* магазин: подсветка выбранной карточки и отказ */
+.card.just-bought { box-shadow: 0 0 0 2px var(--accent), 0 0 28px rgba(242,163,58,.55); }
+.card svg { transition: transform .3s var(--ease); }
+.card:hover svg, .card.owned svg { transform: translateX(3px) scale(1.04); }
+
+/* ===== Награды ===== */
+.float-text { position: fixed; z-index: 45; pointer-events: none; font: 400 22px/1 'Russo One', sans-serif; color: var(--gold);
+  text-shadow: 0 2px 0 #7a4a00, 0 0 14px rgba(255,200,69,.6); white-space: nowrap; will-change: transform, opacity; }
+.float-text.kill { color: #fff; font-size: 26px; text-shadow: 0 2px 0 var(--rust), 0 0 18px rgba(229,72,59,.7); }
+.float-text.dmg { color: #ff6b5a; font-size: 18px; text-shadow: 0 2px 0 #4a0d08; }
+.fly-coin { position: fixed; z-index: 46; width: 16px; height: 16px; border-radius: 50%; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(circle at 35% 35%, #fff3b0, #ffc845 45%, #b07a10 100%); box-shadow: 0 0 8px rgba(255,200,69,.8); }
+.spark { position: fixed; z-index: 46; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; background: #ffe7a0; box-shadow: 0 0 8px #ffc845; will-change: transform, opacity; }
+
+/* баннер события: фраг, серия, старт матча */
+.banner { position: absolute; left: 50%; top: 20%; display: flex; align-items: center; gap: 12px; transform: translateX(-50%); opacity: 0; pointer-events: none; white-space: nowrap; }
+.banner b { display: block; text-align: center; font-size: 28px; color: #fff; letter-spacing: .06em; text-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 24px rgba(0,0,0,.5); }
+.banner small { display: block; text-align: center; font: 600 13px 'Inter'; color: var(--horizon); letter-spacing: .12em; text-transform: uppercase; }
+.banner .line { display: block; height: 3px; width: 60px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--accent)); }
+.banner .line.r { transform: scaleX(-1); }
+.banner.kill b { color: var(--accent); }
+.banner.streak b { color: var(--danger); font-size: 32px; }
+
+/* возрождение: кольцо обратного отсчёта */
+.respawn { position: absolute; left: 50%; top: 42%; width: 120px; height: 120px; transform: translate(-50%, -50%) scale(.8); opacity: 0; transition: opacity .3s, transform .4s var(--ease);
+  display: grid; place-items: center; pointer-events: none; }
+.respawn.on { opacity: 1; transform: translate(-50%, -50%); }
+.respawn svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.respawn circle { fill: rgba(15,15,25,.55); stroke-width: 6; }
+.respawn .track { stroke: rgba(255,255,255,.12); }
+.respawn .prog { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 276.5; stroke-dashoffset: 276.5; }
+.respawn b { font-size: 40px; color: #fff; line-height: 1; margin-top: -8px; }
+.respawn small { position: absolute; bottom: -26px; font-size: 14px; color: var(--danger); letter-spacing: .1em; white-space: nowrap; text-shadow: 0 2px 4px #000; }
+
+/* урон: красная вспышка по краям + тряска полоски здоровья */
+.dmg-edge { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 70px 18px rgba(229,72,59,.8); }
+.hp.hurt { border-color: var(--danger); }
+.weapon b, .weapon span { display: inline-block; }
+
+/* итоги: заработок за матч */
+.earned { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255,200,69,.08); border: 1px solid rgba(255,200,69,.25); }
+.earned span { font-size: 13px; opacity: .75; text-transform: uppercase; letter-spacing: .08em; }
+.earned b { font: 400 26px 'Russo One'; color: var(--gold); }
+.earned svg { width: 22px; height: 22px; }
+.timer.tick { color: var(--danger); }
+
+/* =====================================================================
+   МОБИЛЬНЫЕ ЭКРАНЫ
+   ===================================================================== */
+/* палец: интерактивные зоны не меньше 44×44 (рекомендации Apple HIG / Material) */
+@media (pointer: coarse) {
+  .step { width: 44px; height: 44px; }
+  .icon-btn, .icon-btn.small { width: 44px; height: 44px; }
+  .tab { min-height: 40px; }
+  .seg button { min-height: 42px; }
+  input[type=range] { height: 8px; }
+  input[type=range]::-webkit-slider-thumb { width: 26px; height: 26px; }
+  .card:hover { transform: none; }
+  .meter { font-size: 11px; }
+}
+/* низкие экраны в горизонтали (телефоны 16:9 … 20:9): магазин — горизонтальная лента с доводкой */
+@media (max-height: 460px) and (orientation: landscape) {
+  .cards { display: flex; grid-template-columns: none; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; gap: 8px; padding: 2px 2px 6px;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 90%, transparent); }
+  .cards::-webkit-scrollbar { display: none; }
+  .card { flex: 0 0 clamp(128px, 19vw, 168px); scroll-snap-align: start; }
+  .hint { margin-top: 4px; }
+  .banner { top: 16%; } .banner b { font-size: 22px; } .banner.streak b { font-size: 26px; }
+  .respawn { width: 96px; height: 96px; } .respawn b { font-size: 32px; }
+}
+/* совсем низкие (≤ 360 px): убираем второстепенное из левой панели */
+@media (max-height: 360px) and (orientation: landscape) {
+  .stats { display: none; }
+  .hint { display: none; }
+  .menu-top .logo { font-size: 18px; }
+}
+/* очень широкие (20:9 и шире): не растягиваем HUD к самым краям */
+@media (min-aspect-ratio: 2/1) and (orientation: landscape) {
+  .hud-right { right: max(16px, env(safe-area-inset-right)); }
+  #minimap { left: max(16px, env(safe-area-inset-left)); }
+}
+/* экономия: на слабых устройствах без размытия фона (самый дорогой эффект на мобильных GPU) */
+body.lowfx .panel, body.lowfx .modal, body.lowfx .panel.shop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.lowfx { --glass: rgba(20, 22, 38, 0.9); }
+body.lowfx .play::after, body.lowfx .dune { animation: none; }
+/* «уменьшить движение» в системе: оставляем только затухания */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .12s !important; }
+  #wipe { display: none; }
+}
+.respawn .prog { transition: stroke-dashoffset .25s linear; }
+/* карточки не сжимаются по высоте (overflow:hidden у кнопок иначе разрешает им схлопнуться) */
+.cards { grid-auto-rows: max-content; }
+.card > * { flex-shrink: 0; }

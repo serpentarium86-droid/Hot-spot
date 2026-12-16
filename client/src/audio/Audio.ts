@@ -185,6 +185,19 @@ export class GameAudio {
     this.tone(o, 220, 0.5, 0.4, 'sine', 880); this.burst(o, { dur: 0.4, freq: 3000, gain: 0.3, type: 'highpass' });
   }
 
+  /** Щелчок последних секунд матча; три последние — выше и громче. */
+  tick(urgent: boolean): void {
+    if (!this.ac) return;
+    this.tone(this.out(urgent ? 0.2 : 0.12, undefined, this.uiBus), urgent ? 1320 : 880, 0.07, 0.6, 'square');
+  }
+  /** Серия убийств: восходящий аккорд, тем выше, чем длиннее серия. */
+  streak(n: number): void {
+    if (!this.ac) return;
+    const o = this.out(0.3, undefined, this.uiBus);
+    const base = 440 * Math.pow(2, Math.min(n, 5) / 12 * 2);
+    [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(o, base * m, 0.25, 0.5, 'triangle', undefined, i * 0.05));
+  }
+
   // ===== Интерфейс =====
 
   hover(): void {

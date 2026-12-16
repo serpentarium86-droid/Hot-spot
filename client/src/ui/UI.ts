@@ -3,23 +3,15 @@ import { QUALITY, type QualityName } from '../engine/Quality';
 import { STICK_R, type Input } from '../engine/Input';
 import { audio } from '../audio/Audio';
 import { GEAR_ICONS, WEAPON_ICONS } from './icons';
+import { countTo, DUR, EASE, flyCoins, floatText, installRipples, pop, reduced, shake, sparkle } from './motion';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-/** Небольшой твин чисел — деньги «набегают», а не прыгают. */
+/** Деньги «набегают», а не прыгают; рост подчёркивается пружинкой. */
 function tweenNumber(el: HTMLElement, to: number, ms = 600): void {
   const from = Number(el.dataset.v ?? to);
-  el.dataset.v = String(to);
-  if (from === to) { el.textContent = String(to); return; }
-  const t0 = performance.now();
-  const step = (now: number): void => {
-    const k = Math.min(1, (now - t0) / ms);
-    const e = 1 - Math.pow(1 - k, 3);
-    el.textContent = String(Math.round(from + (to - from) * e));
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-  if (to > from) { el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 200); }
+  countTo(el, to, ms);
+  if (to > from) pop(el, 1.3);
 }
 
 const TIPS = [
@@ -59,7 +51,10 @@ export class UI {
   private jctx = this.joy.getContext('2d')!;
   private lastHp = -1;
   private hitTimer = 0;
-  private centerTimer = 0;
+  private lastItem = '';
+  private bannerAnim: Animation | null = null;
+  private moneyAtStart = -1;
+  private lastLeft = -1;
   screen: 'loading' | 'menu' | 'game' = 'loading';
 
   constructor(private h: UIHandlers) {
@@ -67,6 +62,7 @@ export class UI {
     // звуки наведения/нажатия для всех кнопок с data-sfx
     document.addEventListener('pointerover', (e) => { if ((e.target as HTMLElement).closest?.('[data-sfx], .card')) audio.hover(); });
     document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest?.('[data-sfx]')) audio.click(); });
+    installRipples('[data-sfx], .card');
 
     const name = $<HTMLInputElement>('name');
     name.value = localStorage.getItem('name') || '';
@@ -80,12 +76,13 @@ export class UI {
       t.onclick = () => {
         this.tab = t.dataset.tab as 'weapons' | 'gear';
         document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+        this.moveTabIndicator();
         this.renderShop(true);
       };
     }
     $('shopCards').addEventListener('click', (e) => {
       const c = (e.target as HTMLElement).closest<HTMLElement>('.card');
-      if (c?.dataset.item) h.buy(c.dataset.item);
+      if (c?.dataset.item) { this.lastItem = c.dataset.item; h.buy(c.dataset.item); }
     });
 
     // настройки
@@ -112,7 +109,7 @@ export class UI {
 
     $('btnMenu').onclick = () => h.leave();
     $('btnResults').onclick = () => { $('results').classList.remove('show'); };
-    addEventListener('resize', () => this.resizeJoy());
+    addEventListener('resize', () => { this.resizeJoy(); this.moveTabIndicator(); });
     this.resizeJoy();
   }
 
@@ -124,12 +121,32 @@ export class UI {
 
   // ===== Экраны =====
   show(screen: 'menu' | 'game'): void {
-    this.screen = screen;
-    $('loading').classList.remove('show');
-    $('menu').classList.toggle('show', screen === 'menu');
-    $('hud').classList.toggle('show', screen === 'game');
-    document.body.classList.toggle('ingame', screen === 'game');
-    if (screen === 'menu') this.renderShop(true);
+    const from = this.screen;
+    if (from === screen) return;
+    const apply = (): void => {
+      this.screen = screen;
+      $('loading').classList.remove('show');
+      $('menu').classList.toggle('show', screen === 'menu');
+      $('hud').classList.toggle('show', screen === 'game');
+      document.body.classList.toggle('ingame', screen === 'game');
+      if (screen === 'menu') { this.renderShop(true); requestAnimationFrame(() => this.moveTabIndicator()); this.respawn(0); }
+    };
+    // в бой и из боя — через «шторку», экран меняется, пока она закрывает кадр
+    if (from !== 'loading' && !reduced()) {
+      const w = $('wipe');
+      w.classList.remove('run'); void w.offsetWidth; w.classList.add('run');
+      this.screen = screen; // чтобы повторный вызов во время шторки ничего не делал
+      setTimeout(apply, 330);
+      setTimeout(() => w.classList.remove('run'), 950);
+    } else apply();
+  }
+
+  /** Подложка вкладок плавно переезжает под активную. */
+  private moveTabIndicator(): void {
+    const on = document.querySelector<HTMLElement>('.tab.on'), ind = $('tabInd');
+    if (!on) return;
+    ind.style.width = `${on.offsetWidth}px`;
+    ind.style.transform = `translateX(${on.offsetLeft}px)`;
   }
 
   private openSettings(on: boolean): void { $('settings').classList.toggle('show', on); }
@@ -144,17 +161,14 @@ export class UI {
     t.textContent = text; t.classList.add('on');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 2200);
-    if (/Не хватает/.test(text)) audio.error();
+    pop(t, 1.06);
+    if (/Не хватает/.test(text)) {
+      audio.error();
+      shake(document.querySelector(`.card[data-item="${this.lastItem}"]`), 7);
+      shake($('money').parentElement, 5);
+    }
   }
 
-  /** Крупная надпись по центру (смерть, начало матча). */
-  center(html: string, ms = 1600): void {
-    const c = $('centerMsg');
-    c.innerHTML = html; c.classList.add('on');
-    clearTimeout(this.centerTimer);
-    if (ms > 0) this.centerTimer = window.setTimeout(() => c.classList.remove('on'), ms);
-  }
-  hideCenter(): void { $('centerMsg').classList.remove('on'); }
 
   // ===== Профиль, покупки, матч =====
   setProfile(p: Profile): void {
@@ -167,13 +181,22 @@ export class UI {
     const name = $<HTMLInputElement>('name');
     if (document.activeElement !== name) name.value = p.name;
     this.renderShop(false);
+    this.updateEarned();
   }
 
   setLoadout(l: Loadout): void {
     const changed = this.loadout && (this.loadout.weapon !== l.weapon || this.loadout.gear.join() !== l.gear.join());
     this.loadout = l;
-    if (changed) audio.buy();
     this.renderShop(false);
+    if (changed) {
+      audio.buy();
+      // подтверждение покупки: карточка пружинит, вокруг неё искры
+      const card = document.querySelector<HTMLElement>(`.card[data-item="${this.lastItem}"]`);
+      if (card) {
+        pop(card, 1.06);
+        if (card.classList.contains('owned')) { sparkle(card, 12); card.classList.add('just-bought'); setTimeout(() => card.classList.remove('just-bought'), 900); }
+      }
+    }
   }
 
   setMatch(m: MatchInfo): void {
@@ -242,6 +265,11 @@ export class UI {
     const t = $('timer');
     t.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     t.classList.toggle('urgent', st.phase === 'play' && left <= 15);
+    // последние 10 секунд: каждая секунда — «удар» таймера и щелчок
+    if (left !== this.lastLeft) {
+      if (st.phase === 'play' && left <= 10 && left > 0 && this.lastLeft !== -1) { pop(t, 1.25); audio.tick(left <= 3); }
+      this.lastLeft = left;
+    }
     if (me) {
       $('hudK').textContent = String(me.k); $('hudD').textContent = String(me.d);
       if (me.hp !== this.lastHp) {
@@ -252,7 +280,14 @@ export class UI {
         $('hpText').parentElement!.parentElement!.classList.toggle('low', k < 30);
       }
       const wi = $('weaponIcon');
-      if (wi.dataset.w !== me.w) { wi.dataset.w = me.w; wi.innerHTML = WEAPON_ICONS[me.w]; $('weaponName').textContent = CONFIG.WEAPONS[me.w].name; }
+      if (wi.dataset.w !== me.w) {
+        const first = !wi.dataset.w;
+        wi.dataset.w = me.w; wi.innerHTML = WEAPON_ICONS[me.w]; $('weaponName').textContent = CONFIG.WEAPONS[me.w].name;
+        if (!first && !reduced()) {
+          wi.animate([{ transform: 'translateX(-24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: DUR.slow, easing: EASE.spring });
+          pop(wi.parentElement, 1.1);
+        }
+      }
     }
     const key = st.feed.join('|');
     if (key !== this.feedKey) {
@@ -332,6 +367,80 @@ export class UI {
     draw(input.sticks.aim, 'rgba(242,163,58,.85)', input.firing);
   }
 
+  // ===== Награды и события боя =====
+
+  /** Запомнить деньги на старте боя — в итогах покажем, сколько заработано. */
+  markMatchStart(): void { if (this.profile) this.moneyAtStart = this.profile.money; }
+
+  private updateEarned(): void {
+    if (!this.profile || this.moneyAtStart < 0 || !$('results').classList.contains('show')) return;
+    const d = Math.max(0, this.profile.money - this.moneyAtStart);
+    countTo($('resMoney'), d, 1200, '+');
+    pop($('resEarned'), 1.06);
+  }
+
+  /** Монетка подобрана: монеты летят из точки на экране к счётчику, над ним «+N». */
+  coinPickup(x: number, y: number): void {
+    const target = $('hudMoney');
+    void flyCoins({ x, y }, target, 4).then(() => {
+      pop(target.parentElement, 1.15);
+      const r = target.getBoundingClientRect();
+      floatText(`+${CONFIG.REWARD.coin}`, r.left + r.width / 2, r.bottom + 14);
+    });
+  }
+
+  /** Фраг и серии убийств. */
+  kill(streak: number): void {
+    const titles = ['ФРАГ', 'ДВОЙНОЕ УБИЙСТВО', 'ТРОЙНОЕ УБИЙСТВО', 'НЕУДЕРЖИМ'];
+    const title = titles[Math.min(streak, titles.length) - 1];
+    this.banner(title, `+${CONFIG.REWARD.kill} ₵`, streak > 1 ? 'streak' : 'kill');
+    const r = $('hudMoney').getBoundingClientRect();
+    floatText(`+${CONFIG.REWARD.kill}`, r.left + r.width / 2, r.bottom + 16, 'kill');
+    pop($('hudK'), 1.5);
+  }
+
+  /** Крупный баннер события: появляется с «ударом», держится, растворяется. */
+  banner(title: string, sub: string, kind: 'kill' | 'streak' | 'info' = 'info', ms = 1500): void {
+    const b = $('banner');
+    b.className = `banner ${kind}`;
+    $('bannerTitle').textContent = title; $('bannerSub').textContent = sub;
+    this.bannerAnim?.cancel();
+    if (reduced()) {
+      this.bannerAnim = b.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: ms });
+      return;
+    }
+    this.bannerAnim = b.animate([
+      { opacity: 0, transform: 'translateX(-50%) scale(1.6)' },
+      { opacity: 1, transform: 'translateX(-50%) scale(.95)', offset: 0.12 },
+      { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: 0.2 },
+      { opacity: 1, transform: 'translateX(-50%) scale(1.02)', offset: 0.8 },
+      { opacity: 0, transform: 'translateX(-50%) scale(1.04) translateY(-10px)' },
+    ], { duration: ms, easing: 'ease-out' });
+    for (const l of b.querySelectorAll('.line')) l.animate([{ transform: `${l.classList.contains('r') ? 'scaleX(-1)' : ''} scaleX(0)` }, { transform: `${l.classList.contains('r') ? 'scaleX(-1)' : ''} scaleX(1)` }], { duration: 400, delay: 120, easing: EASE.out, fill: 'backwards' });
+  }
+
+  /** Получен урон: красные края экрана и встряска полоски здоровья. */
+  damage(): void {
+    $('dmgEdge').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
+    const hp = $('hpFill').closest('.hp');
+    shake(hp, 5);
+    hp?.classList.add('hurt');
+    setTimeout(() => hp?.classList.remove('hurt'), 300);
+  }
+
+  /** Кольцо обратного отсчёта до возрождения. ms = 0 — спрятать. */
+  respawn(ms: number): void {
+    const box = $('respawn');
+    if (ms <= 0) { box.classList.remove('on'); return; }
+    box.classList.add('on');
+    const total = CONFIG.RESPAWN_SECONDS * 1000;
+    const k = Math.min(1, Math.max(0, 1 - ms / total));
+    ($('respawnProg') as unknown as SVGCircleElement).style.strokeDashoffset = String(276.5 * (1 - k));
+    const n = String(Math.ceil(ms / 1000));
+    const el = $('respawnN');
+    if (el.textContent !== n) { el.textContent = n; pop(el, 1.3); }
+  }
+
   // ===== Итоги =====
   results(m: MatchInfo, myName: string): void {
     if (!m.results) return;
@@ -344,6 +453,10 @@ export class UI {
     $('resNext').textContent = MAPS[m.nextMap] ? `Следующая карта: ${MAPS[m.nextMap].name}` : '';
     $('results').classList.add('show');
     audio.matchEnd(iWon);
+    const earned = $('resMoney');
+    earned.dataset.v = '0'; earned.textContent = '+0';
+    this.updateEarned();
+    if (iWon) setTimeout(() => sparkle($('resTitle'), 16), 300);
   }
 }
 

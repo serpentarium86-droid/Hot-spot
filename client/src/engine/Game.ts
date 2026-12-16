@@ -75,6 +75,8 @@ export class Game {
   private aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.2);
   private lastFocus = new THREE.Vector3();
   private wasAlive = false;
+  private streak = 0;
+  private lastKillAt = 0;
   private resultsShown = false;
 
   constructor(container: HTMLElement) {
@@ -180,7 +182,10 @@ export class Game {
         this.scene.add(c.root);
         this.overlayScene.add(c.overlay);
       }
+      const wasAlive = c.alive;
       c.sync(p);
+      // возрождение: столб искр в точке появления (если её видно)
+      if (!wasAlive && p.alive && (p.id === this.myId || this.visible(p.x, p.y))) this.particles.pickup(new THREE.Vector3(p.x * PX, 0.2, p.y * PX));
     }
     for (const [id, c] of this.chars) if (!seen.has(id)) { c.dispose(); this.chars.delete(id); }
 
@@ -192,14 +197,18 @@ export class Game {
     const me = s.players.find((p) => p.id === this.myId);
     if (me && this.ui.screen !== 'game' && s.phase === 'play') {
       this.ui.show('game'); this.input.enabled = true;
+      this.ui.markMatchStart();
+      this.streak = 0;
       audio.matchStart();
+      const map = MAPS[this.mapId];
+      setTimeout(() => this.ui.banner('В БОЙ!', map ? `${map.name} · Deathmatch` : 'Deathmatch', 'info', 1800), 700);
     }
     if (!me && this.ui.screen === 'game') this.ui.show('menu');
     if (this.ui.screen !== 'game') this.input.enabled = false;
     if (me) {
-      if (!me.alive && this.wasAlive) this.ui.center(`ВЫ ПОГИБЛИ<small>Возрождение…</small>`, 0);
-      if (me.alive && !this.wasAlive) { this.ui.hideCenter(); audio.respawn(); }
-      if (!me.alive) this.ui.center(`ВЫ ПОГИБЛИ<small>Возрождение через ${Math.ceil(me.rs / 1000)} с</small>`, 0);
+      // кольцо обратного отсчёта, пока ждём возрождения
+      this.ui.respawn(me.alive ? 0 : Math.max(1, me.rs));
+      if (me.alive && !this.wasAlive) audio.respawn();
       this.wasAlive = me.alive;
     }
   }
@@ -243,7 +252,7 @@ export class Game {
         const onMe = e.p === this.myId;
         if (onMe || this.visible(e.x, e.y)) this.particles.hit(p);
         audio.hit(p, onMe);
-        if (onMe) { this.damage = Math.min(1, this.damage + 0.55); this.rig.shake(0.35); this.hitStop = 0.05; }
+        if (onMe) { this.damage = Math.min(1, this.damage + 0.55); this.rig.shake(0.35); this.hitStop = 0.05; this.ui.damage(); }
         else if (me && performance.now() - this.lastMyShot < 1200) {
           // маркер попадания — только если цель примерно на линии моего прицела
           const ang = Math.atan2(p.x - me.pos.x, p.z - me.pos.z);
@@ -267,14 +276,26 @@ export class Game {
         break;
       }
       case 'coin':
-        if (e.p === this.myId && me) { audio.coin(); this.particles.coin(me.pos.clone().setY(1)); }
+        if (e.p === this.myId && me) {
+          audio.coin(); this.particles.coin(me.pos.clone().setY(1));
+          // точка игрока на экране — оттуда монеты полетят к счётчику
+          const sp = me.pos.clone().setY(1.2).project(this.rig.camera);
+          this.ui.coinPickup((sp.x * 0.5 + 0.5) * innerWidth, (-sp.y * 0.5 + 0.5) * innerHeight);
+        }
         break;
       case 'pickup':
         this.particles.pickup(this.posOf(e, 0.6));
         if (e.p === this.myId) { audio.pickup(); this.rig.shake(0.08); }
         break;
       case 'kill':
-        if (e.p === this.myId) { this.ui.hitMarker(true); audio.kill(); this.hitStop = 0.09; this.rig.shake(0.2); }
+        if (e.p === this.myId) {
+          const now = performance.now();
+          this.streak = now - this.lastKillAt < 4500 ? this.streak + 1 : 1;
+          this.lastKillAt = now;
+          this.ui.hitMarker(true); this.ui.kill(this.streak);
+          if (this.streak > 1) audio.streak(this.streak); else audio.kill();
+          this.hitStop = 0.09; this.rig.shake(0.2);
+        }
         break;
     }
   }
@@ -389,6 +410,8 @@ export class Game {
     // пресет задаёт потолок плотности пикселей: на телефонах с DPR 3 это главный рычаг FPS
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio));
     this.renderer.shadowMap.enabled = q.shadows;
+    // слабые пресеты — интерфейс без размытия фона и декоративных циклов
+    document.body.classList.toggle('lowfx', q.name === 'low' || q.name === 'medium');
     this.post?.dispose();
     this.post = new PostFX(this.renderer, this.scene, this.rig.camera, q);
     if (this.particles) { this.particles.group.removeFromParent(); }

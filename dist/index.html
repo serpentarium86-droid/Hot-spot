@@ -9,8 +9,8 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-RkLLh0pq.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DCUjyZ68.css">
+  <script type="module" crossorigin src="./assets/index-PsgMyUDw.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DJ8SwzMw.css">
 </head>
 <body>
   <div id="view"></div>
@@ -26,7 +26,7 @@
       </svg>
     </div>
     <div class="load-box">
-      <h1 class="logo">ГОРЯЧАЯ <span>ТОЧКА</span></h1>
+      <h1 class="logo intro"><b>ГОРЯЧАЯ</b> <span>ТОЧКА</span></h1>
       <div class="bar"><i id="loadBar"></i></div>
       <p id="loadText">Готовлю текстуры…</p>
       <p class="tip" id="loadTip"></p>
@@ -56,7 +56,7 @@
         <button class="play" id="btnPlay" data-sfx><span>В БОЙ</span><small id="playHint">Deathmatch · 5 минут</small></button>
       </aside>
       <main class="panel shop">
-        <nav class="tabs"><button class="tab on" data-tab="weapons" data-sfx>Оружие</button><button class="tab" data-tab="gear" data-sfx>Снаряжение</button></nav>
+        <nav class="tabs" id="tabs"><i class="tab-ind" id="tabInd"></i><button class="tab on" data-tab="weapons" data-sfx>Оружие</button><button class="tab" data-tab="gear" data-sfx>Снаряжение</button></nav>
         <div class="cards" id="shopCards"></div>
         <p class="hint">Покупка действует один матч. Нажми ещё раз, чтобы вернуть деньги. Оружие также выпадает из ящиков на карте.</p>
       </main>
@@ -99,8 +99,13 @@
       <div class="weapon"><span id="weaponIcon"></span><b id="weaponName"></b></div>
     </div>
     <div class="hitmark" id="hitmark"></div>
-    <div class="center-msg" id="centerMsg"></div>
-    <div class="board" id="board"></div>
+    <div class="respawn" id="respawn">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="prog" id="respawnProg" cx="50" cy="50" r="44"/></svg>
+      <b id="respawnN">3</b>
+      <small>ВЫ ПОГИБЛИ</small>
+    </div>
+    <div class="banner" id="banner"><i class="line l"></i><div><b id="bannerTitle"></b><small id="bannerSub"></small></div><i class="line r"></i></div>
+    <div class="dmg-edge" id="dmgEdge"></div>
   </section>
 
   <!-- Итоги матча -->
@@ -108,12 +113,14 @@
     <div class="sheet wide">
       <h2 id="resTitle">Итоги матча</h2>
       <table id="resTable"></table>
+      <div class="earned" id="resEarned"><span>За матч</span><b id="resMoney">+0</b><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffc845"/></svg></div>
       <p id="resNext"></p>
       <button class="primary" id="btnResults" data-sfx>В меню</button>
     </div>
   </section>
 
   <div id="toast"></div>
+  <div id="wipe" aria-hidden="true"><i></i><i></i><i></i></div>
   <div id="rotate">Поверни телефон горизонтально <svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v14h10V5z" fill="currentColor"/></svg></div>
 </body>
 </html>
