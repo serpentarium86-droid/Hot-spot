@@ -1,0 +1,545 @@
+import * as THREE from 'three';
+import Stats from 'stats.js';
+import type { Loadout, MapDef, MatchInfo, NetEvent, NetPlayer, NetState, Profile } from './types';
+import { PX } from './types';
+import { Net } from './Net';
+import { Input } from './Input';
+import { FpsGovernor, loadQuality, lowerQuality, QUALITY, type QualityName, type QualityPreset } from './Quality';
+import { Environment } from '../render/Environment';
+import { PostFX } from '../render/PostFX';
+import { buildWorld, type WorldInfo } from '../render/World';
+import { Character } from '../render/Character';
+import { CameraRig } from '../render/CameraRig';
+import { Particles } from '../fx/Particles';
+import { Tracers } from '../fx/Tracers';
+import { Decals } from '../fx/Decals';
+import { FogOfWar, canSee, patchFowTree } from '../shaders/fow';
+import { createEnergyMaterial, globalUniforms } from '../shaders/patches';
+import { mats } from '../assets/Materials';
+import { bevelBox } from '../assets/Geometry';
+import { createWeapon } from '../assets/Weapons';
+import { audio } from '../audio/Audio';
+import { UI } from '../ui/UI';
+
+const tmpV = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Ящик с оружием: деревянный ящик, энергетический луч и вращающееся над ним оружие. */
+interface LootView { group: THREE.Group; weapon: THREE.Group; beam: THREE.Mesh; born: number }
+
+/**
+ * Главный класс игры: связывает сеть, ввод, 3D-мир, эффекты, звук и интерфейс.
+ * Сервер полностью отвечает за правила; клиент только красиво показывает состояние
+ * и сглаживает движение между тиками (20 раз в секунду).
+ */
+export class Game {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  /** Сцена для имён и полосок здоровья — рисуется после постобработки. */
+  private overlayScene = new THREE.Scene();
+  private env: Environment;
+  private post!: PostFX;
+  private rig: CameraRig;
+  private world: WorldInfo | null = null;
+  private fow = new FogOfWar();
+  private particles!: Particles;
+  private tracers = new Tracers();
+  private decals = new Decals();
+  private chars = new Map<string, Character>();
+  private loot = new Map<string, LootView>();
+  private coins: THREE.InstancedMesh;
+  private muzzleLight = new THREE.PointLight('#ffb35a', 0, 9, 2);
+  private input: Input;
+  private net: Net;
+  private ui: UI;
+  private stats: Stats | null = null;
+  private statsInfo: HTMLDivElement | null = null;
+  private governor = new FpsGovernor();
+
+  private quality: QualityPreset;
+  private autoQuality: boolean;
+  private mapId = '';
+  private map: MapDef | null = null;
+  private myId = '';
+  private profile: Profile | null = null;
+  private match: MatchInfo | null = null;
+  private state: NetState | null = null;
+  private lastInput = '';
+  private lastMyShot = 0;
+  private hitStop = 0;
+  private damage = 0;
+  private timer = new THREE.Timer();
+  private menuOrbit = 0;
+  private mouseNdc = new THREE.Vector2();
+  private ray = new THREE.Raycaster();
+  private aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.2);
+  private lastFocus = new THREE.Vector3();
+  private wasAlive = false;
+  private resultsShown = false;
+
+  constructor(container: HTMLElement) {
+    const { preset, auto } = loadQuality();
+    this.quality = preset; this.autoQuality = auto;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap // в r18x PCF уже мягкий (PCFSoft объединён с ним);
+    container.appendChild(this.renderer.domElement);
+
+    this.rig = new CameraRig(innerWidth / innerHeight);
+    this.env = new Environment(this.scene, this.renderer);
+    this.scene.add(this.tracers.mesh, this.decals.group, this.muzzleLight);
+    patchFowTree(this.decals.group);
+
+    // монеты: один InstancedMesh на все — золотой PBR-материал с clearcoat
+    const coinGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.06, 20).rotateX(Math.PI / 2);
+    this.coins = new THREE.InstancedMesh(coinGeo, mats().gold, 64);
+    this.coins.castShadow = true; this.coins.count = 0;
+    this.coins.frustumCulled = false;
+    this.scene.add(this.coins);
+    patchFowTree(this.coins);
+
+    this.input = new Input(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('pointermove', (e) => {
+      this.mouseNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    });
+
+    this.ui = new UI({
+      play: () => { audio.unlock(); this.net.emit('play'); },
+      buy: (item) => this.net.emit('buy', item),
+      rename: (n) => this.net.rename(n),
+      bots: (n) => this.net.emit('bots', n),
+      quality: (q) => this.setQuality(q),
+      stats: (on) => this.toggleStats(on),
+      leave: () => this.ui.show('menu'),
+    });
+    document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
+    this.net = new Net({
+      welcome: (d) => { this.myId = d.id; this.onProfile(d.profile); this.onLoadout(d.loadout); this.onMatch(d.match); },
+      profile: (p) => this.onProfile(p),
+      loadout: (l) => this.onLoadout(l),
+      match: (m) => this.onMatch(m),
+      state: (s) => this.onState(s),
+      toast: (t) => this.ui.toast(t),
+      status: (t) => this.ui.status(t),
+    });
+
+    this.applyQuality();
+    this.toggleStats(localStorage.getItem('stats') === '1');
+    addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  /** Загрузка завершена: подключаемся к серверу и запускаем цикл. */
+  async start(): Promise<void> {
+    this.ui.setLoading(0.92, 'Подключаюсь к серверу…');
+    // пока сервер не ответил, показываем первую карту из ротации
+    this.setMap(MAP_ORDER[0]);
+    this.renderer.setAnimationLoop(() => this.frame());
+    try { await this.net.connect(); } catch { /* сообщение уже показано в статусе */ }
+    this.ui.setLoading(1, 'Готово');
+    this.ui.show('menu');
+  }
+
+  // ===== Сетевые события =====
+
+  private onProfile(p: Profile): void { this.profile = p; this.ui.setProfile(p); }
+  private onLoadout(l: Loadout): void { this.ui.setLoadout(l); }
+
+  private onMatch(m: MatchInfo): void {
+    const prev = this.match;
+    this.match = m;
+    this.ui.setMatch(m);
+    if (m.map !== this.mapId) this.setMap(m.map);
+    if (m.phase === 'results' && m.results && !this.resultsShown) {
+      this.resultsShown = true;
+      this.ui.results(m, this.profile?.name ?? '');
+      this.ui.show('menu');
+    }
+    if (m.phase === 'play') {
+      if (prev?.phase === 'results') { audio.matchStart(); this.decals.clear(); }
+      this.resultsShown = false;
+    }
+  }
+
+  private onState(s: NetState): void {
+    this.state = s;
+    const seen = new Set<string>();
+    for (const p of s.players) {
+      seen.add(p.id);
+      let c = this.chars.get(p.id);
+      if (!c) {
+        c = new Character(p.id, p.name, p.color, this.quality.outline, p.id === this.myId);
+        c.sync(p); c.pos.set(p.x * PX, 0, p.y * PX);
+        const isMe = p.id === this.myId;
+        c.onStep = (pos) => this.footstep(pos, isMe, c!);
+        this.chars.set(p.id, c);
+        this.scene.add(c.root);
+        this.overlayScene.add(c.overlay);
+      }
+      c.sync(p);
+    }
+    for (const [id, c] of this.chars) if (!seen.has(id)) { c.dispose(); this.chars.delete(id); }
+
+    this.tracers.set(s.bullets);
+    this.syncLoot(s);
+    for (const e of s.events) this.onEvent(e);
+
+    // в игре ли я: сервер присылает только тех, кто в бою
+    const me = s.players.find((p) => p.id === this.myId);
+    if (me && this.ui.screen !== 'game' && s.phase === 'play') {
+      this.ui.show('game'); this.input.enabled = true;
+      audio.matchStart();
+    }
+    if (!me && this.ui.screen === 'game') this.ui.show('menu');
+    if (this.ui.screen !== 'game') this.input.enabled = false;
+    if (me) {
+      if (!me.alive && this.wasAlive) this.ui.center(`ВЫ ПОГИБЛИ<small>Возрождение…</small>`, 0);
+      if (me.alive && !this.wasAlive) { this.ui.hideCenter(); audio.respawn(); }
+      if (!me.alive) this.ui.center(`ВЫ ПОГИБЛИ<small>Возрождение через ${Math.ceil(me.rs / 1000)} с</small>`, 0);
+      this.wasAlive = me.alive;
+    }
+  }
+
+  private posOf(e: { x: number; y: number }, h = 1): THREE.Vector3 { return new THREE.Vector3(e.x * PX, h, e.y * PX); }
+
+  /** Видит ли меня-игрок точку (пиксели карты). Вне боя видно всё. */
+  private visible(x: number, y: number): boolean {
+    const me = this.state?.players.find((p) => p.id === this.myId);
+    if (!me || !me.alive || !this.map || this.ui.screen !== 'game') return true;
+    return canSee(this.map, me.x, me.y, me.a, x, y);
+  }
+
+  private onEvent(e: NetEvent): void {
+    const me = this.chars.get(this.myId);
+    switch (e.t) {
+      case 'shot': {
+        // кто стрелял: ближайший к точке выстрела персонаж
+        let shooter: Character | null = null, best = 1.5;
+        for (const c of this.chars.values()) { const d = Math.hypot(c.pos.x - e.x * PX, c.pos.z - e.y * PX); if (d < best && c.alive) { best = d; shooter = c; } }
+        const mine = shooter?.id === this.myId;
+        const vis = mine || this.visible(e.x, e.y);
+        if (shooter && vis) {
+          shooter.fire();
+          const muzzle = shooter.muzzleWorld(new THREE.Vector3());
+          const dir = new THREE.Vector3(Math.sin(shooter.facing), 0, Math.cos(shooter.facing));
+          const heavy = e.w === 'shotgun' || e.w === 'sniper';
+          this.particles.muzzle(muzzle, dir, heavy);
+          if (this.quality.pointLights || mine) { this.muzzleLight.position.copy(muzzle).addScaledVector(dir, 0.3); this.muzzleLight.intensity = heavy ? 60 : 30; }
+          if (mine) {
+            this.lastMyShot = performance.now();
+            this.rig.recoil(dir, heavy ? 0.35 : 0.12);
+            this.rig.shake(heavy ? 0.28 : e.w === 'rifle' ? 0.1 : 0.06);
+          }
+        }
+        audio.shot(e.w, this.posOf(e, 1.3), mine);
+        break;
+      }
+      case 'hit': {
+        const p = this.posOf(e, 1.2);
+        const onMe = e.p === this.myId;
+        if (onMe || this.visible(e.x, e.y)) this.particles.hit(p);
+        audio.hit(p, onMe);
+        if (onMe) { this.damage = Math.min(1, this.damage + 0.55); this.rig.shake(0.35); this.hitStop = 0.05; }
+        else if (me && performance.now() - this.lastMyShot < 1200) {
+          // маркер попадания — только если цель примерно на линии моего прицела
+          const ang = Math.atan2(p.x - me.pos.x, p.z - me.pos.z);
+          let da = ang - me.facing; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+          if (Math.abs(da) < 0.4 && this.visible(e.x, e.y)) { this.ui.hitMarker(false); audio.hitMarker(); }
+        }
+        break;
+      }
+      case 'death': {
+        const p = this.posOf(e, 0.6);
+        if (this.visible(e.x, e.y)) { this.particles.sparks(p, 16, '#ff7a3a'); this.particles.dust(p); }
+        this.decals.add('scorch', p.x, p.z, 1.6);
+        audio.death(p);
+        break;
+      }
+      case 'ric': {
+        const p = this.posOf(e, 1.1);
+        if (this.visible(e.x, e.y)) this.particles.sparks(p, 6);
+        this.decals.add('hole', p.x, p.z, 0.35);
+        audio.ricochet(p);
+        break;
+      }
+      case 'coin':
+        if (e.p === this.myId && me) { audio.coin(); this.particles.coin(me.pos.clone().setY(1)); }
+        break;
+      case 'pickup':
+        this.particles.pickup(this.posOf(e, 0.6));
+        if (e.p === this.myId) { audio.pickup(); this.rig.shake(0.08); }
+        break;
+      case 'kill':
+        if (e.p === this.myId) { this.ui.hitMarker(true); audio.kill(); this.hitStop = 0.09; this.rig.shake(0.2); }
+        break;
+    }
+  }
+
+  private footstep(pos: THREE.Vector3, mine: boolean, c: Character): void {
+    if (!mine && !c.root.visible) return;
+    const sand = this.surfaceAt(pos.x / PX, pos.z / PX) === 'sand';
+    if (sand) {
+      const side = (Math.random() < 0.5 ? -1 : 1) * 0.12;
+      this.decals.add('step', pos.x + Math.cos(c.facing) * side, pos.z - Math.sin(c.facing) * side, 0.3, c.facing);
+      if (this.quality.particles > 500) this.particles.dust(pos.clone().setY(0.1));
+    }
+    audio.footstep(pos, mine, sand ? 'sand' : 'hard');
+  }
+
+  private surfaceAt(x: number, y: number): 'sand' | 'hard' {
+    if (!this.map) return 'sand';
+    let t = 'sand';
+    for (const f of this.map.floors) if (x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) t = f.type;
+    return t === 'sand' || t === 'darksand' ? 'sand' : 'hard';
+  }
+
+  // ===== Ящики и монеты =====
+
+  private syncLoot(s: NetState): void {
+    const seen = new Set<string>();
+    for (const b of s.boxes) {
+      const key = `${b.id}:${b.w}:${b.x}:${b.y}`;
+      seen.add(key);
+      if (this.loot.has(key)) continue;
+      const g = new THREE.Group();
+      g.position.set(b.x * PX, 0, b.y * PX);
+      const crate = new THREE.Mesh(bevelBox(0.8, 0.55, 0.8, 0, 0, 0, 0.04), mats().oliveCrate);
+      crate.castShadow = crate.receiveShadow = true;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 3.2, 20, 1, true).translate(0, 1.6, 0), createEnergyMaterial('#7ec850'));
+      const weapon = createWeapon(b.w);
+      weapon.scale.setScalar(1.6); weapon.position.y = 1.15;
+      g.add(crate, beam, weapon);
+      patchFowTree(crate);
+      this.scene.add(g);
+      this.loot.set(key, { group: g, weapon, beam, born: performance.now() });
+    }
+    for (const [k, v] of this.loot) if (!seen.has(k)) {
+      v.group.removeFromParent();
+      (v.beam.material as THREE.Material).dispose(); v.beam.geometry.dispose();
+      this.loot.delete(k);
+    }
+  }
+
+  private updateCoinsAndLoot(t: number): void {
+    const coins = this.state?.coins ?? [];
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1);
+    this.coins.count = Math.min(coins.length, 64);
+    for (let i = 0; i < this.coins.count; i++) {
+      const c = coins[i];
+      const ph = i * 1.7;
+      q.setFromAxisAngle(UP, t * 2.5 + ph);
+      m.compose(tmpV.set(c.x * PX, 0.55 + Math.sin(t * 3 + ph) * 0.1, c.y * PX), q, s);
+      this.coins.setMatrixAt(i, m);
+    }
+    this.coins.instanceMatrix.needsUpdate = true;
+    for (const v of this.loot.values()) {
+      const age = (performance.now() - v.born) / 1000;
+      const k = Math.min(1, age * 2);
+      v.group.scale.setScalar(0.4 + 0.6 * (1 - Math.pow(1 - k, 3))); // появление с «пружинкой»
+      v.weapon.rotation.y = t * 1.6;
+      v.weapon.position.y = 1.15 + Math.sin(t * 2.2) * 0.12;
+    }
+  }
+
+  // ===== Карта и качество =====
+
+  private setMap(id: string): void {
+    const map = MAPS[id];
+    if (!map) return;
+    this.mapId = id; this.map = map;
+    if (this.world) {
+      this.world.group.removeFromParent();
+      this.world.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry?.dispose();
+        if (o instanceof THREE.PointLight) o.dispose();
+      });
+    }
+    this.world = buildWorld(map, id, this.quality);
+    patchFowTree(this.world.group);
+    this.scene.add(this.world.group);
+    this.env.apply(id, this.quality);
+    this.post.setGrade(id);
+    this.fow.setMap(map);
+    this.particles.clear(); this.decals.clear();
+    const spots = [
+      ...this.world.fires.map((p) => ({ kind: 'fire' as const, pos: p })),
+      ...this.world.fountains.map((p) => ({ kind: 'water' as const, pos: p })),
+      ...this.world.machines.map((p) => ({ kind: 'machine' as const, pos: p })),
+    ];
+    audio.setMap(id, spots);
+    this.rig.update(0, new THREE.Vector3(map.w * PX / 2, 0, map.h * PX / 2), new THREE.Vector3(), true);
+  }
+
+  private setQuality(q: QualityName | 'auto'): void {
+    localStorage.setItem('quality', q);
+    const { preset, auto } = loadQuality();
+    this.quality = preset; this.autoQuality = auto;
+    this.applyQuality();
+    this.ui.toast(`Графика: ${auto ? 'авто (' + preset.label.toLowerCase() + ')' : preset.label}`);
+  }
+
+  /** Пересоздаёт всё, что зависит от пресета: пиксели, постобработку, частицы, мир, контуры. */
+  private applyQuality(): void {
+    const q = this.quality;
+    // пресет задаёт потолок плотности пикселей: на телефонах с DPR 3 это главный рычаг FPS
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio));
+    this.renderer.shadowMap.enabled = q.shadows;
+    this.post?.dispose();
+    this.post = new PostFX(this.renderer, this.scene, this.rig.camera, q);
+    if (this.particles) { this.particles.group.removeFromParent(); }
+    this.particles = new Particles(q.particles);
+    this.scene.add(this.particles.group);
+    // персонажей пересоздадим при следующем состоянии (контур зависит от качества)
+    for (const c of this.chars.values()) c.dispose();
+    this.chars.clear();
+    if (this.mapId) this.setMap(this.mapId);
+    this.resize();
+  }
+
+  private toggleStats(on: boolean): void {
+    if (on && !this.stats) {
+      const wrap = document.createElement('div'); wrap.id = 'statsPanel';
+      this.stats = new Stats(); this.stats.showPanel(0);
+      wrap.appendChild(this.stats.dom);
+      this.statsInfo = document.createElement('div'); this.statsInfo.className = 'info';
+      wrap.appendChild(this.statsInfo);
+      document.body.appendChild(wrap);
+    } else if (!on && this.stats) {
+      document.getElementById('statsPanel')?.remove();
+      this.stats = null; this.statsInfo = null;
+    }
+  }
+
+  private resize(): void {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h);
+    this.rig.setAspect(w / h);
+    this.post.setSize(w, h);
+    this.particles.setViewport(h * this.renderer.getPixelRatio(), this.rig.camera.fov);
+  }
+
+  // ===== Кадр =====
+
+  private frame(): void {
+    this.timer.update();
+    const rawDt = Math.min(this.timer.getDelta(), 0.1);
+    this.stats?.begin();
+    // hit-stop: мир на мгновение «замирает» при попадании/убийстве — сочнее ощущается удар
+    let dt = rawDt;
+    if (this.hitStop > 0) { this.hitStop -= rawDt; dt = rawDt * 0.08; }
+    const t = (globalUniforms.uTime.value += dt);
+    globalUniforms.uWind.value.set(Math.sin(t * 0.3) * 0.6 + 1, Math.cos(t * 0.21) * 0.4);
+
+    const st = this.state;
+    const meNet = st?.players.find((p) => p.id === this.myId);
+    const me = this.chars.get(this.myId);
+    const inGame = this.ui.screen === 'game' && !!meNet;
+
+    // персонажи
+    for (const c of this.chars.values()) {
+      c.update(dt, this.rig.camera);
+      const n = st?.players.find((p) => p.id === c.id);
+      if (c.id !== this.myId && n && inGame && meNet?.alive) {
+        // враги вне поля зрения не видны (как в 2D-версии), умирающие догорают на месте
+        c.root.visible = c.alive ? canSee(this.map!, meNet.x, meNet.y, meNet.a, n.x, n.y) : c.root.visible;
+      } else if (c.alive) c.root.visible = true;
+      c.overlay.visible = c.root.visible && c.alive;
+    }
+
+    // камера: в бою — за игроком с упреждением к прицелу; в меню — медленный облёт карты
+    if (inGame && me) {
+      const look = new THREE.Vector3(Math.sin(me.facing), 0, Math.cos(me.facing));
+      this.lastFocus.copy(me.pos);
+      this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3());
+    } else if (this.map) {
+      this.menuOrbit += rawDt * 0.05;
+      const cx = this.map.w * PX / 2, cz = this.map.h * PX / 2;
+      const r = Math.min(cx, cz) * 0.45;
+      this.lastFocus.set(cx + Math.cos(this.menuOrbit) * r, 0, cz + Math.sin(this.menuOrbit) * r);
+      this.rig.update(rawDt, this.lastFocus, new THREE.Vector3());
+    }
+
+    // ввод → сервер
+    if (inGame) {
+      let aim: { x: number; y: number } | null = null;
+      if (me && this.input.mouse.used) {
+        this.ray.setFromCamera(this.mouseNdc, this.rig.camera);
+        const hit = this.ray.ray.intersectPlane(this.aimPlane, tmpV);
+        if (hit) aim = { x: hit.x - me.pos.x, y: hit.z - me.pos.z };
+      }
+      const s = this.input.read(aim);
+      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(2)},${s.ay.toFixed(2)},${s.fire}`;
+      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire }); }
+    }
+    this.ui.drawSticks(this.input, inGame);
+
+    // туман войны и миникарта
+    if (inGame && meNet?.alive && this.map) this.fow.update(meNet.x, meNet.y, meNet.a);
+    else if (!inGame) this.fow.disable();
+    if (inGame && st && this.map) {
+      this.ui.hud(st, meNet, this.net.serverNow());
+      this.ui.drawMinimap(this.map, meNet ?? null, this.fow.poly, st.players, st.boxes, this.myId,
+        (p) => p.id === this.myId || !meNet?.alive || canSee(this.map!, meNet.x, meNet.y, meNet.a, p.x, p.y));
+    }
+
+    // эффекты
+    this.updateCoinsAndLoot(t);
+    this.tracers.update(dt);
+    this.decals.update(dt);
+    if (this.world) {
+      this.particles.ambient(dt, this.world.fires, this.world.fountains, this.lastFocus, this.quality.particles >= 800);
+      for (const f of this.world.flickerLights) {
+        f.light.intensity = f.base * (0.75 + 0.25 * Math.sin(t * 13 + f.phase) * Math.sin(t * 7.3 + f.phase * 2));
+      }
+    }
+    this.particles.update(dt);
+    this.muzzleLight.intensity *= Math.pow(0.0005, rawDt);
+
+    // урон: красная виньетка + аберрация; при малом HP — пульс
+    this.damage = Math.max(0, this.damage - rawDt * 1.4);
+    const low = meNet && meNet.alive && meNet.hp / meNet.mhp < 0.3 ? 0.25 + 0.15 * Math.sin(t * 6) : 0;
+    this.post.final.uniforms.uDamage.value = Math.max(this.damage, low);
+    this.updateHeat();
+
+    // свет и небо (солнце садится по ходу матча)
+    const matchK = st && this.match ? THREE.MathUtils.clamp(1 - (st.endsAt - this.net.serverNow()) / (CONFIG.MATCH_SECONDS * 1000), 0, 1) : 0;
+    this.env.update(st?.phase === 'play' ? matchK : 0, this.rig.focusPoint);
+    audio.setListener(this.rig.focusPoint);
+
+    this.post.render(rawDt);
+    this.renderer.autoClear = false;
+    this.renderer.render(this.overlayScene, this.rig.camera);
+    this.renderer.autoClear = true;
+
+    // статистика и автоснижение качества
+    if (this.statsInfo && this.renderer.info.render.frame % 15 === 0) {
+      const i = this.renderer.info;
+      this.statsInfo.textContent = `${this.quality.label}\nвызовов: ${i.render.calls}\nтреуг.: ${(i.render.triangles / 1000).toFixed(0)}k\nгеом.: ${i.memory.geometries} текст.: ${i.memory.textures}`;
+      this.statsInfo.style.whiteSpace = 'pre';
+    }
+    this.stats?.end();
+    if (this.autoQuality && this.governor.tick(rawDt) && this.quality.name !== 'low') {
+      this.quality = QUALITY[lowerQuality(this.quality.name)];
+      this.applyQuality();
+      this.ui.toast(`FPS низкий — графика: ${this.quality.label}`);
+    }
+  }
+
+  /** Искажение воздуха: до 4 ближайших костров проецируются на экран. */
+  private updateHeat(): void {
+    const heat = this.post.final.uniforms.uHeat.value as THREE.Vector3[];
+    const fires = this.world?.fires ?? [];
+    const sorted = [...fires].sort((a, b) => a.distanceToSquared(this.lastFocus) - b.distanceToSquared(this.lastFocus));
+    for (let i = 0; i < 4; i++) {
+      const f = sorted[i];
+      if (!f || f.distanceTo(this.lastFocus) > 30) { heat[i].set(-1, -1, 0); continue; }
+      tmpV.copy(f).setY(f.y + 1.4).project(this.rig.camera);
+      heat[i].set(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5, 0.05);
+    }
+  }
+}

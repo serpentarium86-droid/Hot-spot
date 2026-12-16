@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Горячая точка — онлайн-перестрелка</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14140f; color: #e9e4d6; font-family: 'Segoe UI', Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas#c { display: block; width: 100vw; height: 100vh; }
+  .screen { position: fixed; inset: 0; z-index: 2; overflow-y: auto; display: none; touch-action: pan-y;
+    background: repeating-linear-gradient(135deg, rgba(255,255,255,.015) 0 14px, transparent 14px 28px), radial-gradient(circle at 25% 15%, #3b3a2a, #12120d 70%); }
+  .screen.on { display: block; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 10px 14px 24px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 2px solid #f0a020; padding-bottom: 6px; margin-bottom: 10px; }
+  .logo { font-weight: 900; font-size: 26px; letter-spacing: 4px; color: #f0a020; text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
+  .logo small { display: block; font-size: 10px; letter-spacing: 3px; color: #9a9580; font-weight: 600; }
+  .live { font-size: 13px; color: #9a9580; text-align: right; }
+  .live b { color: #e9e4d6; }
+  .grid { display: grid; grid-template-columns: 260px 1fr; gap: 10px; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: rgba(10,10,6,.65); border: 1px solid #3c3a2b; border-left: 3px solid #f0a020; padding: 10px 12px; }
+  .panel h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: 2px; color: #f0a020; text-transform: uppercase; }
+  input#name { font-size: 17px; padding: 6px 10px; border: 1px solid #555039; background: #1d1c14; color: #fff; width: 100%; box-sizing: border-box; }
+  .rank { margin-top: 8px; font-size: 13px; color: #c8c2a8; }
+  .rank b { color: #f0a020; text-transform: uppercase; letter-spacing: 1px; }
+  .money { font-size: 26px; color: #8fd45f; font-weight: 800; margin-top: 4px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; text-align: center; }
+  .stats div { background: #1d1c14; padding: 4px 0; font-size: 11px; color: #9a9580; }
+  .stats div b { display: block; font-size: 16px; color: #e9e4d6; }
+  .setting { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 14px; gap: 8px; }
+  .step { display: flex; align-items: center; gap: 6px; }
+  .step button { width: 30px; height: 30px; font-size: 18px; background: #2a2819; color: #f0a020; border: 1px solid #555039; cursor: pointer; }
+  .step span { min-width: 18px; text-align: center; font-weight: bold; }
+  input[type=range] { width: 110px; accent-color: #f0a020; }
+  .mapbox { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
+  #mapPreview { background: #000; border: 1px solid #3c3a2b; width: 220px; height: 150px; }
+  .mapinfo { flex: 1 1 200px; display: flex; flex-direction: column; justify-content: space-between; }
+  .mapname { font-size: 24px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; }
+  .mapdesc { font-size: 13px; color: #9a9580; margin: 2px 0 6px; }
+  .tag { display: inline-block; background: #f0a020; color: #111; font-weight: 800; font-size: 11px; letter-spacing: 1px; padding: 2px 6px; margin-right: 4px; }
+  .tag.dark { background: #2a2819; color: #c8c2a8; }
+  .play { font-size: 22px; padding: 12px 26px; border: none; background: linear-gradient(#f5b030, #d48a10); color: #111; font-weight: 900; letter-spacing: 3px; cursor: pointer; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); margin-top: 8px; }
+  .play:disabled { background: #555; color: #999; }
+  .tabs { display: flex; gap: 4px; margin: 10px 0 0; }
+  .tab { padding: 7px 14px; background: #1d1c14; border: 1px solid #3c3a2b; border-bottom: none; color: #9a9580; font-weight: 700; letter-spacing: 1px; font-size: 13px; cursor: pointer; text-transform: uppercase; }
+  .tab.on { background: rgba(10,10,6,.65); color: #f0a020; }
+  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .item { background: #1d1c14; border: 1px solid #3c3a2b; padding: 7px 8px; cursor: pointer; font-size: 12px; position: relative; }
+  .item b { font-size: 14px; display: block; text-transform: uppercase; letter-spacing: 1px; }
+  .item .price { color: #8fd45f; font-weight: 800; position: absolute; right: 8px; top: 7px; }
+  .item.owned { border-color: #f0a020; background: #2e2a14; }
+  .item.owned::after { content: 'ВЫБРАНО'; position: absolute; right: 6px; bottom: 5px; font-size: 9px; color: #f0a020; letter-spacing: 1px; }
+  .item.poor { opacity: .4; }
+  .item small { color: #9a9580; display: block; margin-top: 2px; }
+  .bars { margin-top: 4px; }
+  .bar { height: 4px; background: #333; margin-top: 2px; }
+  .bar i { display: block; height: 100%; background: #f0a020; }
+  .hint { font-size: 12px; color: #8a8570; margin-top: 8px; line-height: 1.5; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  td, th { padding: 5px 8px; text-align: left; border-bottom: 1px solid #3c3a2b; }
+  th { color: #f0a020; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #hud.on { display: block; }
+  #timer { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 800; background: rgba(0,0,0,.55); padding: 3px 14px; border-bottom: 2px solid #f0a020; }
+  #board { position: absolute; right: 8px; top: 8px; background: rgba(0,0,0,.55); padding: 6px 10px; font-size: 13px; min-width: 130px; }
+  #feed { position: absolute; right: 8px; bottom: 8px; font-size: 13px; text-align: right; text-shadow: 0 1px 2px #000; }
+  #me { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: 5px 12px; font-size: 14px; white-space: nowrap; border-bottom: 2px solid #f0a020; }
+  #hpbar { display: inline-block; width: 110px; height: 10px; background: #400; vertical-align: middle; overflow: hidden; margin: 0 6px; }
+  #hpfill { height: 100%; background: #5c5; width: 100%; }
+  #dead { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 26px; font-weight: bold; text-shadow: 0 2px 4px #000; display: none; }
+  #toast { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.8); padding: 6px 14px; font-size: 15px; z-index: 5; display: none; border-left: 3px solid #f0a020; }
+  #status { position: fixed; left: 8px; top: 4px; font-size: 11px; opacity: .5; z-index: 6; }
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.88); z-index: 4; font-size: 20px; padding: 20px; }
+  @media (orientation: portrait) and (pointer: coarse) { body.playing #rotate { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- Стартовое меню + магазин -->
+<div id="menu" class="screen on"><div class="wrap">
+  <div class="top">
+    <div class="logo">Горячая точка<small>онлайн-перестрелка · вид сверху</small></div>
+    <div class="live" id="matchInfo">Подключение к серверу…</div>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <h3>Боец</h3>
+      <input id="name" maxlength="16" placeholder="Позывной">
+      <div class="rank">Звание: <b id="rank">—</b></div>
+      <div class="money" id="money">$0</div>
+      <div class="stats" id="stats"></div>
+      <h3 style="margin-top:12px">Настройки</h3>
+      <div class="setting">Боты на сервере <span class="step"><button id="botsMinus">−</button><span id="bots">0</span><button id="botsPlus">+</button></span></div>
+      <div class="setting">Громкость <input type="range" id="volume" min="0" max="100" value="70"></div>
+    </div>
+    <div class="panel">
+      <h3>Операция</h3>
+      <div class="mapbox">
+        <canvas id="mapPreview" width="440" height="300"></canvas>
+        <div class="mapinfo">
+          <div>
+            <div class="mapname" id="mapName">—</div>
+            <div class="mapdesc" id="mapDesc"></div>
+            <span class="tag">Deathmatch</span><span class="tag dark" id="nextMap"></span>
+            <div class="hint">Побеждает тот, у кого больше фрагов за 5 минут.<br>Телефон: левый палец — бег, правый — прицел и огонь. ПК: WASD, мышь.</div>
+          </div>
+          <div><button class="play" id="play" disabled>В БОЙ</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="tabs"><div class="tab on" data-tab="weapons">Оружие</div><div class="tab" data-tab="gear">Снаряжение</div></div>
+  <div class="panel">
+    <div class="items" id="shopWeapons"></div>
+    <div class="items" id="shopGear" style="display:none"></div>
+    <div class="hint">Покупки действуют один матч, повторное нажатие возвращает деньги. Заработок: монетка +$10, фраг +$100, матч +$100, победа +$300. Оружие получше лежит в зелёных ящиках на карте.</div>
+  </div>
+</div></div>
+
+<!-- Итоги матча -->
+<div id="results" class="screen"><div class="wrap">
+  <div class="top"><div class="logo">Итоги матча<small id="resultsMap"></small></div></div>
+  <div class="sub" id="resultsInfo"></div>
+  <div class="panel"><table id="resultsTable"></table></div>
+  <div class="hint">Деньги за матч уже начислены. Купленное снаряжение действует один матч.</div>
+  <button class="play" id="toMenu" style="margin-top:12px">В МЕНЮ</button>
+</div></div>
+
+<!-- Интерфейс в бою -->
+<div id="hud">
+  <div id="timer">5:00</div>
+  <div id="board"></div>
+  <div id="feed"></div>
+  <div id="me"><span id="hpText">100</span><span id="hpbar"><span id="hpfill" style="display:block"></span></span><span id="weaponText"></span> · <span id="moneyHud"></span></div>
+  <div id="dead"></div>
+</div>
+<div id="toast"></div>
+<div id="status">Подключение…</div>
+<div id="rotate">📱↻<br>Поверните телефон горизонтально</div>
+
+<script src="/shared/maps.js"></script>
+<script src="/shared/config.js"></script>
+<script>
+// ===== Подключение к серверу =====
+// Адрес сервера: ?server=https://xxx.trycloudflare.com (для GitHub Pages),
+// иначе тот же адрес, откуда открыта страница.
+const params = new URLSearchParams(location.search);
+const SERVER = params.get('server') || (location.protocol.startsWith('http') && !location.hostname.endsWith('github.io') ? location.origin : '');
+const $ = (id) => document.getElementById(id);
+const C = CONFIG;
+const canvas = $('c'), ctx = canvas.getContext('2d');
+
+let socket = null, me = null, profile = null, loadout = { weapon: 'pistol', gear: [] }, matchState = null;
+let state = { players: [], coins: [], bullets: [], boxes: [], feed: [] };
+let clockOffset = 0;          // разница часов сервера и браузера
+let scr = 'menu';          // menu | game | results
+const radius = 18;
+
+if (!SERVER) $('status').textContent = 'Нет адреса сервера. Добавьте к ссылке ?server=https://ваш-туннель';
+else {
+  const lib = document.createElement('script');
+  lib.src = SERVER.replace(/\/$/, '') + '/socket.io/socket.io.js';
+  lib.onerror = () => $('status').textContent = 'Сервер недоступен: ' + SERVER;
+  lib.onload = connect;
+  document.head.appendChild(lib);
+}
+
+function connect() {
+  socket = io(SERVER, { transports: ['websocket', 'polling'] });
+  socket.on('connect', () => {
+    $('status').textContent = '';
+    socket.emit('hello', { token: localStorage.getItem('token'), name: localStorage.getItem('name') || '' });
+  });
+  socket.on('disconnect', () => { $('status').textContent = 'Соединение потеряно, переподключаюсь…'; showScreen('menu'); });
+  socket.on('connect_error', () => $('status').textContent = 'Не удаётся подключиться к ' + SERVER);
+  socket.on('welcome', (d) => {
+    me = d.id; localStorage.setItem('token', d.token);
+    profile = d.profile; loadout = d.loadout; setMatch(d.match);
+    $('name').value = profile.name;
+    renderMenu();
+  });
+  socket.on('profile', (p) => { profile = p; renderMenu(); });
+  socket.on('loadout', (l) => { loadout = l; renderMenu(); });
+  socket.on('toast', toast);
+  socket.on('match', (m) => {
+    setMatch(m);
+    if (m.phase === 'results') { renderResults(); showScreen('results'); }
+    renderMenu();
+  });
+  socket.on('state', (s) => {
+    state = s; clockOffset = s.t - Date.now();
+    if (scr === 'game') for (const e of s.events || []) Sound.event(e);
+    updateHud();
+  });
+}
+function setMatch(m) { matchState = m; clockOffset = m.now - Date.now(); setMap(m.phase === 'play' ? m.map : m.nextMap); }
+
+// ===== Экраны =====
+function showScreen(name) {
+  scr = name;
+  $('menu').classList.toggle('on', name === 'menu');
+  $('results').classList.toggle('on', name === 'results');
+  $('hud').classList.toggle('on', name === 'game');
+  document.body.classList.toggle('playing', name === 'game');
+}
+let toastTimer;
+function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 1800); }
+const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+const RANKS = [[0, 'Новобранец'], [10, 'Рядовой'], [30, 'Ефрейтор'], [60, 'Сержант'], [100, 'Старшина'], [200, 'Лейтенант'], [400, 'Капитан'], [800, 'Майор']];
+const rankOf = (k) => RANKS.filter((r) => k >= r[0]).pop()[1];
+const maxW = { dmg: 95, rate: 11.1, spread: 0.22 };
+function renderMenu() {
+  if (!profile) return;
+  $('money').textContent = '$' + profile.money;
+  $('rank').textContent = rankOf(profile.kills);
+  const kd = profile.deaths ? (profile.kills / profile.deaths).toFixed(2) : profile.kills;
+  $('stats').innerHTML = `<div><b>${profile.kills}</b>фраги</div><div><b>${kd}</b>K/D</div><div><b>${profile.wins}</b>победы</div>`;
+  const spent = C.WEAPONS[loadout.weapon].price;
+  $('shopWeapons').innerHTML = Object.entries(C.WEAPONS).map(([k, w]) => {
+    const owned = loadout.weapon === k, poor = !owned && profile.money + spent < w.price;
+    const dmg = Math.min(1, w.dmg * w.pellets / maxW.dmg), rate = Math.min(1, (1 / w.delay) / maxW.rate), acc = 1 - Math.min(1, w.spread / maxW.spread);
+    return `<div class="item ${owned ? 'owned' : ''} ${poor ? 'poor' : ''}" data-buy="${k}">
+      <span class="price">${w.price ? '$' + w.price : 'даром'}</span><b>${w.name}</b>
+      <div class="bars"><small>урон</small><div class="bar"><i style="width:${dmg * 100}%"></i></div>
+      <small>скорострельность</small><div class="bar"><i style="width:${rate * 100}%"></i></div>
+      <small>точность</small><div class="bar"><i style="width:${acc * 100}%"></i></div></div></div>`;
+  }).join('');
+  $('shopGear').innerHTML = Object.entries(C.GEAR).map(([k, g]) => {
+    const owned = loadout.gear.includes(k), poor = !owned && profile.money < g.price;
+    return `<div class="item ${owned ? 'owned' : ''} ${poor ? 'poor' : ''}" data-buy="${k}">
+      <span class="price">$${g.price}</span><b>${g.name}</b><small>${g.desc}</small></div>`;
+  }).join('');
+  const m = matchState;
+  if (m) {
+    const left = m.endsAt - (Date.now() + clockOffset);
+    $('matchInfo').innerHTML = (m.phase === 'play' ? `Идёт матч · <b>${fmtTime(left)}</b>` : `Новый матч через <b>${fmtTime(left)}</b>`) + `<br>Онлайн: <b>${state.online || 1}</b> · ботов: <b>${m.bots}</b>`;
+    $('play').disabled = m.phase !== 'play';
+    $('play').textContent = m.phase === 'play' ? 'В БОЙ' : 'ЖДЁМ…';
+    const showId = m.phase === 'play' ? m.map : m.nextMap;
+    $('mapName').textContent = MAPS[showId].name;
+    $('mapDesc').textContent = MAPS[showId].desc;
+    $('nextMap').textContent = m.phase === 'play' ? 'далее: ' + MAPS[m.nextMap].name : 'следующая карта';
+    $('bots').textContent = m.bots;
+  }
+}
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+  $('shopWeapons').style.display = t.dataset.tab === 'weapons' ? '' : 'none';
+  $('shopGear').style.display = t.dataset.tab === 'gear' ? '' : 'none';
+});
+$('botsMinus').onclick = () => socket && socket.emit('bots', (matchState ? matchState.bots : 0) - 1);
+$('botsPlus').onclick = () => socket && socket.emit('bots', (matchState ? matchState.bots : 0) + 1);
+$('volume').value = localStorage.getItem('volume') || 70;
+$('volume').oninput = () => { localStorage.setItem('volume', $('volume').value); Sound.click(); };
+setInterval(() => { if (scr === 'menu') renderMenu(); if (scr === 'results') renderResults(); }, 1000);
+
+document.addEventListener('click', (e) => {
+  const it = e.target.closest('[data-buy]');
+  if (it && socket) { socket.emit('buy', it.dataset.buy); Sound.click(); }
+});
+$('name').addEventListener('change', () => {
+  const n = $('name').value.trim() || 'Игрок';
+  localStorage.setItem('name', n);
+  if (socket) socket.emit('hello', { token: localStorage.getItem('token'), name: n });
+});
+$('play').onclick = () => {
+  if (!socket) return;
+  Sound.unlock();
+  socket.emit('play');
+  showScreen('game');
+  const el = document.documentElement; // на телефоне: во весь экран и горизонтально
+  if (el.requestFullscreen && matchMedia('(pointer: coarse)').matches && !document.fullscreenElement) {
+    el.requestFullscreen().then(() => window.screen.orientation && window.screen.orientation.lock && window.screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+  }
+};
+$('toMenu').onclick = () => showScreen('menu');
+
+function renderResults() {
+  const m = matchState; if (!m || !m.results) return;
+  $('resultsMap').textContent = 'Карта: ' + MAPS[m.map].name + ' · далее: ' + MAPS[m.nextMap].name;
+  $('resultsInfo').textContent = m.phase === 'results' ? `Новый матч через ${fmtTime(m.endsAt - (Date.now() + clockOffset))}` : 'Новый матч уже идёт';
+  $('resultsTable').innerHTML = '<tr><th>#</th><th>Игрок</th><th>Фраги</th><th>Смерти</th></tr>' +
+    (m.results.length ? m.results.map((r, i) => `<tr><td>${i === 0 && r.kills > 0 ? '🏆' : i + 1}</td><td style="color:${r.color}">${escapeHtml(r.name)}${r.bot ? ' <small style="opacity:.6">(бот)</small>' : ''}</td><td>${r.kills}</td><td>${r.deaths}</td></tr>`).join('')
+      : '<tr><td colspan="4">В этом матче никто не играл</td></tr>');
+}
+
+function updateHud() {
+  if (scr !== 'game') return;
+  $('timer').textContent = fmtTime(state.endsAt - state.t);
+  const top = [...state.players].sort((a, b) => b.k - a.k || a.d - b.d).slice(0, 6);
+  $('board').innerHTML = '<b>Фраги</b><br>' + top.map((p) => `<span style="color:${p.color}">${p.id === me ? '▶ ' : ''}${escapeHtml(p.name)}</span>: ${p.k}`).join('<br>');
+  $('feed').innerHTML = (state.feed || []).map(escapeHtml).join('<br>');
+  const mine = state.players.find((p) => p.id === me);
+  if (mine) {
+    $('hpText').textContent = mine.hp;
+    $('hpfill').style.width = (100 * mine.hp / mine.mhp) + '%';
+    $('hpfill').style.background = mine.hp > 50 ? '#5c5' : mine.hp > 25 ? '#dc3' : '#e44';
+    $('weaponText').textContent = C.WEAPONS[mine.w].name;
+    $('moneyHud').textContent = profile ? '$' + profile.money : '';
+    $('dead').style.display = mine.alive ? 'none' : 'block';
+    if (!mine.alive) $('dead').textContent = `Вас подстрелили. Возрождение через ${Math.ceil(mine.rs / 1000)}…`;
+  }
+}
+
+// ===== Звук: всё синтезируется в браузере, файлы не нужны =====
+const Sound = (() => {
+  let ac = null, noise = null;
+  const vol = () => (Number(localStorage.getItem('volume') ?? 70) / 100);
+  function unlock() {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      noise = ac.createBuffer(1, ac.sampleRate * 1, ac.sampleRate);
+      const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+  }
+  function out(gain, pan) {
+    const g = ac.createGain(); g.gain.value = gain * vol();
+    if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan || 0)); g.connect(p); p.connect(ac.destination); }
+    else g.connect(ac.destination);
+    return g;
+  }
+  function burst(o, { dur, freq, q = 0.8, gain, type = 'bandpass' }) { // шум с фильтром = выстрел
+    const src = ac.createBufferSource(); src.buffer = noise;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const e = ac.createGain(); const t = ac.currentTime;
+    e.gain.setValueAtTime(gain, t); e.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(e); e.connect(o); src.start(t); src.stop(t + dur + 0.02);
+  }
+  function tone(o, { f1, f2, dur, gain, type = 'sine', delay = 0 }) {
+    const osc = ac.createOscillator(); osc.type = type; const e = ac.createGain(); const t = ac.currentTime + delay;
+    osc.frequency.setValueAtTime(f1, t); if (f2) osc.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    e.gain.setValueAtTime(gain, t); e.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(e); e.connect(o); osc.start(t); osc.stop(t + dur + 0.02);
+  }
+  const GUNS = {
+    pistol:  () => [{ dur: 0.12, freq: 1700, gain: 0.8 }],
+    smg:     () => [{ dur: 0.07, freq: 2300, gain: 0.6 }],
+    shotgun: () => [{ dur: 0.35, freq: 700, gain: 1, q: 0.5 }, { dur: 0.2, freq: 300, gain: 0.8, type: 'lowpass' }],
+    rifle:   () => [{ dur: 0.14, freq: 1300, gain: 0.9 }, { dur: 0.1, freq: 400, gain: 0.5, type: 'lowpass' }],
+    sniper:  () => [{ dur: 0.6, freq: 900, gain: 1, q: 0.4 }, { dur: 0.35, freq: 250, gain: 1, type: 'lowpass' }],
+  };
+  function event(e) {
+    if (!ac) return;
+    const mine = view[me];
+    let gain = 1, pan = 0;
+    if (e.x !== undefined && mine && e.p !== me) { // чужие звуки тише с расстоянием
+      const d = Math.hypot(e.x - mine.rx, e.y - mine.ry);
+      gain = Math.max(0, 1 - d / 1100); pan = (e.x - mine.rx) / 600;
+      if (gain <= 0.02) return;
+    }
+    if (e.t === 'shot') { const o = out(0.35 * gain, pan); for (const b of GUNS[e.w]()) burst(o, b); }
+    else if (e.t === 'hit') { const o = out(0.5 * gain, pan); tone(o, { f1: 220, f2: 70, dur: 0.12, gain: 0.8, type: 'triangle' }); if (e.p === me) burst(out(0.5), { dur: 0.15, freq: 300, gain: 0.7, type: 'lowpass' }); }
+    else if (e.t === 'death') { const o = out(0.4 * gain, pan); tone(o, { f1: 300, f2: 50, dur: 0.5, gain: 0.6, type: 'sawtooth' }); }
+    else if (e.t === 'ric') { const o = out(0.12 * gain, pan); tone(o, { f1: 3200, f2: 1400, dur: 0.12, gain: 0.5 }); }
+    else if (e.p === me && e.t === 'coin') { const o = out(0.25); tone(o, { f1: 988, dur: 0.08, gain: 0.6, type: 'square' }); tone(o, { f1: 1319, dur: 0.2, gain: 0.6, type: 'square', delay: 0.07 }); }
+    else if (e.p === me && e.t === 'pickup') { const o = out(0.3); [523, 659, 784].forEach((f, i) => tone(o, { f1: f, dur: 0.12, gain: 0.5, type: 'triangle', delay: i * 0.07 })); }
+    else if (e.p === me && e.t === 'kill') { const o = out(0.35); tone(o, { f1: 880, dur: 0.1, gain: 0.6 }); tone(o, { f1: 1760, dur: 0.25, gain: 0.5, delay: 0.08 }); }
+  }
+  function click() { if (!ac) return; tone(out(0.2), { f1: 600, dur: 0.05, gain: 0.5, type: 'square' }); }
+  return { unlock, event, click };
+})();
+document.addEventListener('pointerdown', () => Sound.unlock(), { once: true });
+
+// ===== Управление =====
+// Телефон: левая половина экрана — джойстик бега, правая — джойстик прицела (отклонил сильнее = огонь).
+// Компьютер: WASD/стрелки — бег, мышь — прицел, зажатая кнопка мыши — огонь.
+const keys = {};
+addEventListener('keydown', (e) => keys[e.key.toLowerCase()] = true);
+addEventListener('keyup', (e) => keys[e.key.toLowerCase()] = false);
+const STICK_R = 60;
+const sticks = { move: null, aim: null };
+const mouse = { x: 0, y: 0, down: false, used: false };
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') { mouse.down = true; return; }
+  const side = e.clientX < innerWidth / 2 ? 'move' : 'aim';
+  if (!sticks[side]) sticks[side] = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
+});
+addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; return; }
+  for (const k in sticks) if (sticks[k] && sticks[k].id === e.pointerId) { sticks[k].x = e.clientX; sticks[k].y = e.clientY; }
+});
+const release = (e) => {
+  if (e.pointerType === 'mouse') { mouse.down = false; return; }
+  for (const k in sticks) if (sticks[k] && sticks[k].id === e.pointerId) sticks[k] = null;
+};
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+function stickVec(st) {
+  if (!st) return { x: 0, y: 0, len: 0 };
+  const dx = st.x - st.sx, dy = st.y - st.sy, d = Math.hypot(dx, dy);
+  if (d < 8) return { x: 0, y: 0, len: 0 };
+  const k = Math.min(d, STICK_R) / d;
+  return { x: dx * k / STICK_R, y: dy * k / STICK_R, len: Math.min(d, STICK_R) / STICK_R };
+}
+let lastSent = '';
+setInterval(() => {
+  if (!socket || scr !== 'game') return;
+  let dx = 0, dy = 0, ax = 0, ay = 0, fire = false;
+  if (keys['arrowleft'] || keys['a'] || keys['ф']) dx -= 1;
+  if (keys['arrowright'] || keys['d'] || keys['в']) dx += 1;
+  if (keys['arrowup'] || keys['w'] || keys['ц']) dy -= 1;
+  if (keys['arrowdown'] || keys['s'] || keys['ы']) dy += 1;
+  const mv = stickVec(sticks.move);
+  if (mv.len > 0) { dx = mv.x; dy = mv.y; }
+  const am = stickVec(sticks.aim);
+  if (am.len > 0) { ax = am.x; ay = am.y; fire = am.len > 0.35; }
+  else if (mouse.used) { ax = mouse.x - innerWidth / 2; ay = mouse.y - innerHeight / 2; fire = mouse.down; }
+  const msg = [dx, dy, ax, ay].map((v) => v.toFixed(2)).join(',') + fire;
+  if (msg !== lastSent) { socket.emit('input', { dx, dy, ax, ay, fire }); lastSent = msg; }
+}, 50);
+
+// ===== Текстуры пола (рисуются один раз) =====
+let MAP = MAPS[MAP_ORDER[0]];
+function makePattern(type) {
+  const t = document.createElement('canvas'); t.width = t.height = 64;
+  const g = t.getContext('2d');
+  const r = (a, b) => a + Math.random() * (b - a);
+  const speckle = (n, rgba, size = 2) => { for (let i = 0; i < n; i++) { g.fillStyle = rgba(); g.fillRect(r(0, 64), r(0, 64), size, size); } };
+  if (type === 'sand') { g.fillStyle = '#c9a66b'; g.fillRect(0, 0, 64, 64); speckle(90, () => `rgba(${r(90,140)|0},${r(70,100)|0},40,${r(.08,.2)})`); }
+  else if (type === 'darksand') { g.fillStyle = '#b08d58'; g.fillRect(0, 0, 64, 64); speckle(110, () => `rgba(80,60,30,${r(.08,.22)})`); }
+  else if (type === 'stone') {
+    g.fillStyle = '#c2ae8a'; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = 'rgba(90,70,40,.35)'; g.lineWidth = 2;
+    g.strokeRect(1, 1, 30, 30); g.strokeRect(33, 1, 30, 30); g.strokeRect(-15, 33, 30, 30); g.strokeRect(17, 33, 30, 30); g.strokeRect(49, 33, 30, 30);
+    speckle(40, () => `rgba(0,0,0,${r(.03,.08)})`, 3);
+  } else if (type === 'concrete') { g.fillStyle = '#8c8c86'; g.fillRect(0, 0, 64, 64); speckle(60, () => `rgba(0,0,0,${r(.03,.1)})`, 3); g.strokeStyle = 'rgba(0,0,0,.18)'; g.strokeRect(0, 0, 64, 64); }
+  else if (type === 'tiles') {
+    g.fillStyle = '#a89a80'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#b5a78c'; g.fillRect(2, 2, 28, 28); g.fillRect(34, 34, 28, 28);
+    g.fillStyle = '#9d8f75'; g.fillRect(34, 2, 28, 28); g.fillRect(2, 34, 28, 28);
+  } else if (type === 'asphalt') { g.fillStyle = '#4a4a4a'; g.fillRect(0, 0, 64, 64); speckle(120, () => `rgba(255,255,255,${r(.02,.07)})`, 1.5); }
+  else if (type === 'metal') { // рифлёный металлический пол
+    g.fillStyle = '#6d7276'; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = i * 16 + 4, y = j * 16 + 4; g.beginPath(); if ((i + j) % 2) { g.moveTo(x, y); g.lineTo(x + 8, y + 8); } else { g.moveTo(x + 8, y); g.lineTo(x, y + 8); } g.stroke(); }
+  }
+  return ctx.createPattern(t, 'repeat');
+}
+const patterns = {};
+['sand', 'darksand', 'stone', 'concrete', 'tiles', 'asphalt', 'metal'].forEach((t) => patterns[t] = makePattern(t));
+
+function drawObstacle(c, w, wallColor) {
+  if (w.type === 'wall') {
+    c.fillStyle = shade(wallColor, 0.8); c.fillRect(w.x, w.y, w.w, w.h);
+    c.fillStyle = wallColor; c.fillRect(w.x + 3, w.y + 3, w.w - 6, w.h - 6);
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2; c.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+  } else if (w.type === 'house') { // плоская крыша глиняного дома
+    c.fillStyle = '#a5875c'; c.fillRect(w.x, w.y, w.w, w.h);
+    c.fillStyle = '#d2b787'; c.fillRect(w.x + 8, w.y + 8, w.w - 16, w.h - 16);
+    c.strokeStyle = 'rgba(120,90,50,.35)'; c.lineWidth = 1;
+    for (let y = w.y + 20; y < w.y + w.h - 10; y += 14) { c.beginPath(); c.moveTo(w.x + 10, y); c.lineTo(w.x + w.w - 10, y); c.stroke(); }
+    c.fillStyle = '#8a6c44'; c.fillRect(w.x + w.w * 0.7, w.y + w.h * 0.25, 22, 22); // люк на крыше
+  } else if (w.type === 'container') {
+    const col = w.color || '#9c3b30';
+    c.fillStyle = shade(col, 0.7); c.fillRect(w.x, w.y, w.w, w.h);
+    c.fillStyle = col; c.fillRect(w.x + 3, w.y + 3, w.w - 6, w.h - 6);
+    c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2;
+    const horiz = w.w > w.h;
+    for (let k = 10; k < (horiz ? w.w : w.h) - 5; k += 12) { c.beginPath(); if (horiz) { c.moveTo(w.x + k, w.y + 4); c.lineTo(w.x + k, w.y + w.h - 4); } else { c.moveTo(w.x + 4, w.y + k); c.lineTo(w.x + w.w - 4, w.y + k); } c.stroke(); }
+  } else if (w.type === 'machine') {
+    c.fillStyle = '#4b4f54'; c.fillRect(w.x, w.y, w.w, w.h);
+    c.fillStyle = '#62686e'; c.fillRect(w.x + 6, w.y + 6, w.w - 12, w.h - 12);
+    c.save(); c.beginPath(); c.rect(w.x, w.y, w.w, 8); c.clip();
+    for (let k = -10; k < w.w; k += 16) { c.fillStyle = '#e1b12c'; c.beginPath(); c.moveTo(w.x + k, w.y + 8); c.lineTo(w.x + k + 8, w.y); c.lineTo(w.x + k + 16, w.y); c.lineTo(w.x + k + 8, w.y + 8); c.fill(); }
+    c.restore();
+    c.fillStyle = '#2d3135'; c.beginPath(); c.arc(w.x + w.w / 2, w.y + w.h / 2 + 4, Math.min(w.w, w.h) / 4, 0, Math.PI * 2); c.fill();
+  } else if (w.type === 'fountain') {
+    const cx = w.x + w.w / 2, cy = w.y + w.h / 2, rr = w.w / 2;
+    c.fillStyle = '#9a8566'; c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3f8fb3'; c.beginPath(); c.arc(cx, cy, rr - 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(cx - 8, cy - 8, rr / 3, 0, Math.PI * 2); c.fill();
+  } else { // ящик
+    c.fillStyle = '#8b5a2b'; c.fillRect(w.x, w.y, w.w, w.h);
+    c.fillStyle = '#a86f38'; c.fillRect(w.x + 5, w.y + 5, w.w - 10, w.h - 10);
+    c.strokeStyle = '#6e441e'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(w.x + 6, w.y + 6); c.lineTo(w.x + w.w - 6, w.y + w.h - 6);
+    c.moveTo(w.x + w.w - 6, w.y + 6); c.lineTo(w.x + 6, w.y + w.h - 6); c.stroke();
+    c.lineWidth = 2; c.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+  }
+}
+
+// Карту рисуем один раз в отдельный холст и потом просто копируем (так быстрее на телефоне)
+let mapCanvas = null, mapCanvasFor = null;
+function buildMapCanvas() {
+  const mc = document.createElement('canvas'); mc.width = MAP.w; mc.height = MAP.h;
+  const c = mc.getContext('2d');
+  for (const f of MAP.floors) {
+    c.fillStyle = patterns[f.type]; c.fillRect(f.x, f.y, f.w, f.h);
+    if (f.stripes) { c.fillStyle = 'rgba(240,220,120,.7)'; for (let x = f.x + 20; x < f.x + f.w - 30; x += 80) c.fillRect(x, f.y + f.h / 2 - 3, 40, 6); }
+  }
+  c.fillStyle = 'rgba(0,0,0,.25)';
+  for (const w of MAP.walls) if (w.type !== 'fountain') c.fillRect(w.x + 8, w.y + 8, w.w, w.h);
+  for (const w of MAP.walls) drawObstacle(c, w, MAP.wallColor || '#857058');
+  mapCanvas = mc; mapCanvasFor = MAP;
+}
+function drawMap() {
+  if (mapCanvasFor !== MAP) buildMapCanvas();
+  ctx.drawImage(mapCanvas, 0, 0);
+}
+let previewFor = null;
+function setMap(id) { if (MAPS[id]) MAP = MAPS[id]; if (previewFor !== MAP) { previewFor = MAP; drawMapPreview(); } }
+function drawMapPreview() {
+  const cv = document.getElementById('mapPreview'); if (!cv) return;
+  const c = cv.getContext('2d'); const k = Math.min(cv.width / MAP.w, cv.height / MAP.h);
+  if (mapCanvasFor !== MAP) buildMapCanvas();
+  c.clearRect(0, 0, cv.width, cv.height);
+  c.drawImage(mapCanvas, (cv.width - MAP.w * k) / 2, (cv.height - MAP.h * k) / 2, MAP.w * k, MAP.h * k);
+}
+
+// ===== Человечек вид сверху =====
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+const GUN_LEN = { pistol: 14, smg: 20, shotgun: 24, rifle: 28, sniper: 36 };
+function drawPerson(p, isMe) {
+  const step = Math.sin(p.phase) * p.walk;
+  ctx.save();
+  ctx.translate(p.rx, p.ry);
+  if (p.sh) ctx.globalAlpha = 0.4 + 0.4 * Math.abs(Math.sin(performance.now() / 120));
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(5, 6, 21, 21, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.scale(1.25, 1.25);
+  ctx.rotate(p.ra);
+  // ноги
+  ctx.fillStyle = p.gear && p.gear.includes('boots') ? '#5a4632' : '#2b2b2b';
+  ctx.beginPath(); ctx.ellipse(step * 10, -6, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-step * 10, 6, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  // оружие и руки
+  const W = CONFIG.WEAPONS[p.w] || CONFIG.WEAPONS.pistol;
+  const len = GUN_LEN[p.w] || 14;
+  ctx.fillStyle = W.color; ctx.fillRect(8, 1, len, p.w === 'shotgun' ? 6 : 5);
+  if (p.gear && p.gear.includes('stabilizer')) { ctx.fillStyle = '#888'; ctx.fillRect(8 + len - 4, 0, 5, 7); }
+  ctx.fillStyle = shade(p.color, 0.8);
+  ctx.beginPath(); ctx.ellipse(6, -9, 7, 4, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6, 9, 7, 4, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e0b48c';
+  ctx.beginPath(); ctx.arc(12, 3, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(12 + len * 0.5, 4, 3.2, 0, Math.PI * 2); ctx.fill();
+  // туловище
+  ctx.fillStyle = p.hit ? '#fff' : p.color;
+  ctx.beginPath(); ctx.ellipse(0, 0, 9, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = shade(p.color, 0.65);
+  ctx.beginPath(); ctx.ellipse(-1, 0, 6, 10, 0, 0, Math.PI * 2); ctx.fill();
+  // голова
+  ctx.fillStyle = '#e0b48c';
+  ctx.beginPath(); ctx.arc(2, 0, 7.5, 0, Math.PI * 2); ctx.fill();
+  if (p.gear && p.gear.includes('helmet')) { // каска: закрывает почти всю голову
+    ctx.fillStyle = '#4b5320';
+    ctx.beginPath(); ctx.arc(1, 0, 8.5, Math.PI * 0.2, Math.PI * 1.8); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle = shade(p.color, 0.45);
+    ctx.beginPath(); ctx.arc(0, 0, 7.5, Math.PI * 0.35, Math.PI * 1.65); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+
+  if (isMe) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.rx, p.ry, 28, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(p.name, p.rx + 1, p.ry - 37);
+  ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.rx, p.ry - 38);
+  // полоска здоровья
+  const bw = 40, hpK = Math.max(0, p.hp / p.mhp);
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(p.rx - bw / 2, p.ry - 33, bw, 5);
+  ctx.fillStyle = hpK > 0.5 ? '#5c5' : hpK > 0.25 ? '#dc3' : '#e44'; ctx.fillRect(p.rx - bw / 2, p.ry - 33, bw * hpK, 5);
+}
+
+function drawCoin(c, t) {
+  const squash = Math.abs(Math.cos(t / 300 + c.x));
+  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(c.x + 3, c.y + 4, 9, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b8860b'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 10 * squash + 1.5, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 7.5 * squash + 1, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+}
+function drawBox(b, t) { // зелёный ящик с оружием
+  const pulse = 1 + 0.06 * Math.sin(t / 250);
+  ctx.save(); ctx.translate(b.x, b.y); ctx.scale(pulse, pulse);
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-14, -10, 34, 26);
+  ctx.fillStyle = '#3e5a2c'; ctx.fillRect(-18, -14, 36, 28);
+  ctx.fillStyle = '#56783c'; ctx.fillRect(-15, -11, 30, 22);
+  ctx.strokeStyle = '#2b3f1e'; ctx.lineWidth = 2; ctx.strokeRect(-18, -14, 36, 28);
+  ctx.fillStyle = '#e8c06a'; ctx.fillRect(-10, -2, 20, 4);
+  ctx.restore();
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8ffd0';
+  ctx.fillText(CONFIG.WEAPONS[b.w].name, b.x, b.y - 20);
+}
+function drawBullet(b) {
+  ctx.strokeStyle = 'rgba(255,230,120,.9)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - Math.cos(b.a) * 18, b.y - Math.sin(b.a) * 18); ctx.stroke();
+}
+
+// ===== Плавность =====
+const view = {};
+function lerpAngle(a, b, k) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; }
+function updateView(dt) {
+  const seen = new Set();
+  for (const s of state.players) {
+    if (!s.alive) continue;
+    seen.add(s.id);
+    let v = view[s.id];
+    if (!v) v = view[s.id] = { rx: s.x, ry: s.y, ra: s.a, phase: 0, walk: 0 };
+    if (Math.hypot(s.x - v.rx, s.y - v.ry) > 200) { v.rx = s.x; v.ry = s.y; }
+    const k = 1 - Math.pow(0.0001, dt);
+    const ox = v.rx, oy = v.ry;
+    v.rx += (s.x - v.rx) * k; v.ry += (s.y - v.ry) * k;
+    v.ra = lerpAngle(v.ra, s.a, Math.min(1, dt * 14));
+    const moved = Math.hypot(v.rx - ox, v.ry - oy);
+    v.phase += moved * 0.18;
+    v.walk += ((moved > 0.3 ? 1 : 0) - v.walk) * Math.min(1, dt * 10);
+    Object.assign(v, { name: s.name, color: s.color, id: s.id, sh: s.sh, hp: s.hp, mhp: s.mhp, w: s.w, hit: s.hit, gear: s.g });
+  }
+  for (const id in view) if (!seen.has(id)) delete view[id];
+}
+
+function drawMinimap() {
+  const s = 150 / MAP.w, mw = MAP.w * s, mh = MAP.h * s, ox = 8, oy = 8;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(ox - 3, oy - 3, mw + 6, mh + 6);
+  ctx.fillStyle = 'rgba(201,166,107,.5)'; ctx.fillRect(ox, oy, mw, mh);
+  ctx.fillStyle = '#3a3026';
+  for (const w of MAP.walls) ctx.fillRect(ox + w.x * s, oy + w.y * s, Math.max(1, w.w * s), Math.max(1, w.h * s));
+  ctx.fillStyle = '#7ec850';
+  for (const b of state.boxes || []) ctx.fillRect(ox + b.x * s - 2, oy + b.y * s - 2, 4, 4);
+  for (const v of Object.values(view)) {
+    if (v.id !== me && view[me] && !canSee(view[me], v.rx, v.ry)) continue;
+    ctx.fillStyle = v.id === me ? '#fff' : v.color;
+    ctx.beginPath(); ctx.arc(ox + v.rx * s, oy + v.ry * s, v.id === me ? 3 : 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ===== Обзор: что видит игрок =====
+const FOV = Math.PI / 2;     // угол обзора 90°
+const VIEW_DIST = 750;       // дальность обзора
+const NEAR = 70;             // вокруг себя видно всегда («слышно шаги»)
+function castRay(ox, oy, ang, max) { // расстояние до ближайшей стены по лучу
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  let best = max;
+  for (const w of MAP.walls) {
+    let t1 = (w.x - ox) / dx, t2 = (w.x + w.w - ox) / dx;
+    let t3 = (w.y - oy) / dy, t4 = (w.y + w.h - oy) / dy;
+    const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4));
+    const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4));
+    if (tmax >= 0 && tmin <= tmax && tmin < best) best = Math.max(tmin, 0);
+  }
+  return best;
+}
+function visionPoly(v) {
+  const pts = [], N = 90;
+  for (let i = 0; i <= N; i++) {
+    const ang = v.ra - FOV / 2 + FOV * i / N;
+    const d = castRay(v.rx, v.ry, ang, VIEW_DIST);
+    pts.push([v.rx + Math.cos(ang) * d, v.ry + Math.sin(ang) * d]);
+  }
+  return pts;
+}
+function canSee(v, x, y) {
+  const dx = x - v.rx, dy = y - v.ry, d = Math.hypot(dx, dy);
+  if (d < NEAR) return true;
+  let da = Math.atan2(dy, dx) - v.ra;
+  while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  if (Math.abs(da) > FOV / 2 || d > VIEW_DIST) return false;
+  return castRay(v.rx, v.ry, Math.atan2(dy, dx), d) >= d - 2;
+}
+const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
+function drawFog(v, W, H, dpr, zoom, cx, cy) {
+  if (fog.width !== canvas.width || fog.height !== canvas.height) { fog.width = canvas.width; fog.height = canvas.height; }
+  fctx.setTransform(1, 0, 0, 1, 0, 0);
+  fctx.globalCompositeOperation = 'source-over';
+  fctx.clearRect(0, 0, fog.width, fog.height);
+  fctx.fillStyle = 'rgba(0,0,0,0.6)';
+  fctx.fillRect(0, 0, fog.width, fog.height);
+  fctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * (W / 2 - cx * zoom), dpr * (H / 2 - cy * zoom));
+  fctx.globalCompositeOperation = 'destination-out';
+  const pts = visionPoly(v);
+  // мягкий край конуса: яркий центр, к краю дальности темнеет
+  const g = fctx.createRadialGradient(v.rx, v.ry, 0, v.rx, v.ry, VIEW_DIST);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.75, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  fctx.fillStyle = g;
+  fctx.beginPath(); fctx.moveTo(v.rx, v.ry); for (const [x, y] of pts) fctx.lineTo(x, y); fctx.closePath(); fctx.fill();
+  fctx.fillStyle = 'rgba(0,0,0,1)';
+  fctx.beginPath(); fctx.arc(v.rx, v.ry, NEAR, 0, Math.PI * 2); fctx.fill();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fog, 0, 0); ctx.restore();
+}
+
+function drawStick(st, label) {
+  if (!st) return;
+  const v = stickVec(st);
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(st.sx, st.sy, STICK_R, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = label === 'aim' && v.len > 0.35 ? 'rgba(255,90,60,.6)' : 'rgba(255,255,255,.35)';
+  ctx.beginPath(); ctx.arc(st.sx + v.x * STICK_R, st.sy + v.y * STICK_R, 24, 0, Math.PI * 2); ctx.fill();
+}
+
+// ===== Главный цикл =====
+let lastT = performance.now(), lastCam = { x: MAP.w / 2, y: MAP.h / 2 };
+function render(t) {
+  const dt = Math.min((t - lastT) / 1000, 0.1); lastT = t;
+  updateView(dt);
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, 0, W, H);
+
+  const mine = view[me];
+  if (mine) lastCam = { x: mine.rx, y: mine.ry };
+  const zoom = Math.min(1, Math.max(0.65, Math.min(W, H) / 580));
+  const cx = lastCam.x, cy = lastCam.y;
+  ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-cx, -cy);
+  drawMap();
+  for (const c of state.coins) drawCoin(c, t);
+  for (const b of state.boxes || []) drawBox(b, t);
+  for (const b of state.bullets || []) drawBullet(b);
+  for (const v of Object.values(view)) if (v.id === me || !mine || canSee(mine, v.rx, v.ry)) drawPerson(v, v.id === me);
+  ctx.restore();
+  if (mine) drawFog(mine, W, H, dpr, zoom, cx, cy);
+  if (scr === 'game') {
+    drawMinimap();
+    drawStick(sticks.move, 'move');
+    drawStick(sticks.aim, 'aim');
+  }
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

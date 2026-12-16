@@ -1,0 +1,74 @@
+/**
+ * Управление.
+ * Телефон: левая половина экрана — джойстик бега, правая — джойстик прицела
+ *          (отклонение больше FIRE_THRESHOLD = огонь).
+ * Компьютер: WASD/стрелки — бег, мышь — прицел, зажатая кнопка — огонь.
+ */
+export interface Stick { id: number; sx: number; sy: number; x: number; y: number }
+export interface InputState { dx: number; dy: number; ax: number; ay: number; fire: boolean; aiming: boolean }
+
+export const STICK_R = 64;
+const FIRE_THRESHOLD = 0.35;
+
+export class Input {
+  readonly sticks: { move: Stick | null; aim: Stick | null } = { move: null, aim: null };
+  readonly mouse = { x: 0, y: 0, down: false, used: false };
+  private keys = new Set<string>();
+  enabled = false;
+
+  constructor(private el: HTMLElement) {
+    addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
+    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => { this.keys.clear(); this.mouse.down = false; });
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.enabled) return;
+      if (e.pointerType === 'mouse') { this.mouse.down = true; this.mouse.used = true; return; }
+      const side = e.clientX < innerWidth / 2 ? 'move' : 'aim';
+      if (!this.sticks[side]) this.sticks[side] = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
+    });
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') { this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.used = true; return; }
+      for (const k of ['move', 'aim'] as const) {
+        const s = this.sticks[k];
+        if (s && s.id === e.pointerId) { s.x = e.clientX; s.y = e.clientY; }
+      }
+    });
+    const release = (e: PointerEvent): void => {
+      if (e.pointerType === 'mouse') { this.mouse.down = false; return; }
+      for (const k of ['move', 'aim'] as const) if (this.sticks[k]?.id === e.pointerId) this.sticks[k] = null;
+    };
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** Вектор джойстика, длина 0..1. */
+  static stickVec(s: Stick | null): { x: number; y: number; len: number } {
+    if (!s) return { x: 0, y: 0, len: 0 };
+    const dx = s.x - s.sx, dy = s.y - s.sy, d = Math.hypot(dx, dy);
+    if (d < 8) return { x: 0, y: 0, len: 0 };
+    const k = Math.min(d, STICK_R) / d;
+    return { x: (dx * k) / STICK_R, y: (dy * k) / STICK_R, len: Math.min(d, STICK_R) / STICK_R };
+  }
+
+  /**
+   * Текущее состояние ввода.
+   * @param mouseAim направление от игрока к курсору в координатах карты (считает игра через raycast)
+   */
+  read(mouseAim: { x: number; y: number } | null): InputState {
+    let dx = 0, dy = 0, ax = 0, ay = 0, fire = false;
+    const k = this.keys;
+    if (k.has('arrowleft') || k.has('a') || k.has('ф')) dx -= 1;
+    if (k.has('arrowright') || k.has('d') || k.has('в')) dx += 1;
+    if (k.has('arrowup') || k.has('w') || k.has('ц')) dy -= 1;
+    if (k.has('arrowdown') || k.has('s') || k.has('ы')) dy += 1;
+    const mv = Input.stickVec(this.sticks.move);
+    if (mv.len > 0) { dx = mv.x; dy = mv.y; }
+    const am = Input.stickVec(this.sticks.aim);
+    if (am.len > 0) { ax = am.x; ay = am.y; fire = am.len > FIRE_THRESHOLD; }
+    else if (this.mouse.used && mouseAim) { ax = mouseAim.x; ay = mouseAim.y; fire = this.mouse.down; }
+    return { dx, dy, ax, ay, fire, aiming: Math.hypot(ax, ay) > 0.05 };
+  }
+
+  get firing(): boolean { return Input.stickVec(this.sticks.aim).len > FIRE_THRESHOLD; }
+}
