@@ -185,8 +185,13 @@ export class GameAudio {
   }
   footstep(pos: V3, mine: boolean, surface: 'sand' | 'hard'): void {
     if (!this.ac) return;
-    const o = this.out(mine ? 0.07 : 0.12, mine ? undefined : pos);
-    this.burst(o, surface === 'sand' ? { dur: 0.09, freq: 900, gain: 0.6, q: 0.6 } : { dur: 0.05, freq: 1600, gain: 0.7, q: 1.5 });
+    // шаг = глухой удар каблука + шорох (песок) или щелчок (бетон, плитка); чуть разный каждый раз
+    const o = this.out(mine ? 0.2 : 0.3, mine ? undefined : pos);
+    const v = 0.85 + Math.random() * 0.3;
+    this.tone(o, 90 * v, 0.07, 0.5, 'sine', 55);
+    this.burst(o, surface === 'sand'
+      ? { dur: 0.12, freq: 700 * v, gain: 0.7, q: 0.5 }
+      : { dur: 0.06, freq: 2000 * v, gain: 0.8, q: 1.8 });
   }
   respawn(): void {
     if (!this.ac) return;

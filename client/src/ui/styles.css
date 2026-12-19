@@ -525,3 +525,9 @@ body.lowfx #menu.show .play { animation: none; }
 .map-arrow:active { transform: scale(.92); }
 .map-card .map-info { flex: 1; }
 @media (pointer: coarse) { .map-arrow { width: 36px; min-height: 44px; } }
+
+/* HUD: здоровье — в левом нижнем углу, оружие — в правом, центр свободен для бойца (особенно в режиме «за спиной») */
+.hud-bottom { left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); transform: none; justify-content: space-between; pointer-events: none; }
+#hud.show .hud-bottom { animation-name: hudBottomEdge; }
+@keyframes hudBottomEdge { from { opacity: 0; transform: translateY(24px); } }
+@media (max-height: 460px) and (orientation: landscape) { .hp-bar { width: 110px; } .hp, .weapon { padding: 4px 10px; } }

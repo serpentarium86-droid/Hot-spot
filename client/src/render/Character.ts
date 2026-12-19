@@ -75,7 +75,9 @@ export class Character {
     for (const [k, clip] of Object.entries(this.rig.clips)) {
       const a = this.mixer.clipAction(clip);
       if (k === 'fire') { a.blendMode = THREE.AdditiveAnimationBlendMode; a.setLoop(THREE.LoopOnce, 1); }
-      if (k === 'jump' || k === 'death') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      if (k === 'death') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      // прыжок-«приземление» НЕ замирает на последнем кадре: иначе он навсегда перекрывал бы шаги
+      if (k === 'jump') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = false; }
       this.act[k] = a;
     }
     for (const k of ['idle', 'walk', 'run', 'aim']) { this.act[k].play(); this.act[k].setEffectiveWeight(k === 'idle' || k === 'aim' ? 1 : 0); }
@@ -140,8 +142,10 @@ export class Character {
   private respawn(): void {
     this.alive = true; this.u.uDissolve.value = 0;
     this.act.death.stop();
+    // БАГ: после смерти fadeOut выключал слои шагов (enabled = false), а play() их не включал обратно —
+    // ноги и корпус «замирали». reset() снова включает слой.
     for (const k of ['idle', 'aim']) this.act[k].reset().fadeIn(0.2).play();
-    this.act.walk.play(); this.act.run.play();
+    for (const k of ['walk', 'run']) { this.act[k].reset().play(); this.act[k].setEffectiveWeight(0); }
     this.act.jump.reset().play();   // «приземление» после появления
     this.pos.copy(this.target); this.facing = this.targetFacing;
     this.root.visible = true;
