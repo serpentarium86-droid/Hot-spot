@@ -21,6 +21,7 @@ export const GRADES: Record<string, Grade> = {
   sklad: { shadows: '#3a2e4f', highlights: '#ffd9a0', saturation: 1.08, contrast: 1.06, warmth: 0.04 },
   oasis: { shadows: '#3d2f5a', highlights: '#ffc890', saturation: 1.12, contrast: 1.05, warmth: 0.06 },
   zavod: { shadows: '#1f2d4a', highlights: '#ffb37a', saturation: 1.0, contrast: 1.1, warmth: -0.02 },
+  ballast: { shadows: '#40304a', highlights: '#ffd08a', saturation: 1.1, contrast: 1.07, warmth: 0.07 },
 };
 
 /** Процедурный 3D LUT 32³: split-toning, насыщенность, контраст, температура. */

@@ -32,7 +32,6 @@ export interface UIHandlers {
   stats(on: boolean): void;
   leave(): void;
   camera(mode: 'top' | 'chase'): void;
-  aim(mode: 'point' | 'stick'): void;
   zoom(z: number): void;
 }
 
@@ -126,13 +125,6 @@ export class UI {
       markCam(m); h.camera(m);
       this.toast(m === 'chase' ? 'Камера за спиной: правый палец влево-вправо — поворот' : 'Камера сверху');
     }));
-    const markAim = (m: string): void => document.querySelectorAll<HTMLElement>('[data-aim]').forEach((b) => b.classList.toggle('on', b.dataset.aim === m));
-    markAim(localStorage.getItem('aim') === 'stick' ? 'stick' : 'point');
-    $('aimSeg').addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-aim]');
-      if (!b) return;
-      markAim(b.dataset.aim!); h.aim(b.dataset.aim as 'point' | 'stick');
-    });
     const zoom = $<HTMLInputElement>('zoom');
     zoom.value = String(Math.round(Math.min(1.6, Math.max(0.8, Number(localStorage.getItem('camZoom')) || 1.15)) * 100));
     const showZoom = (): void => { $('zoomV').textContent = zoom.value + '%'; };
@@ -198,10 +190,9 @@ export class UI {
     c.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
     const chase = localStorage.getItem('cam') === 'chase';
     c.querySelector('.zone.move span')!.textContent = chase ? 'Левый палец: вверх — вперёд, в стороны — шаг вбок' : 'Левый палец — в любом месте левой половины';
-    c.querySelector('.zone.aim b')!.textContent = chase ? 'Поворот и огонь' : 'Прицел и огонь';
-    const point = localStorage.getItem('aim') !== 'stick';
-    c.querySelector('.zone.aim span')!.textContent = chase ? 'Правый палец: влево-вправо — поворот. Отведи дальше — стрельба'
-      : point ? 'Правый палец: коснись места, куда стрелять. Держишь палец — боец стреляет туда' : 'Правый палец. Отведи дальше от центра — стрельба';
+    c.querySelector('.zone.aim b')!.textContent = chase ? 'Поворот обзора' : 'Направление обзора';
+    c.querySelector('.zone.aim span')!.textContent = chase ? 'Правый палец влево-вправо — поворот. Стреляет боец сам, когда видит врага'
+      : 'Правый палец — куда смотреть. Боец сам наводится и стреляет, когда враг в поле зрения';
     c.querySelector('.zone.pc span')!.innerHTML = chase
       ? '<kbd>W</kbd><kbd>S</kbd> — вперёд/назад · <kbd>A</kbd><kbd>D</kbd> — вбок · мышь влево-вправо или <kbd>Q</kbd><kbd>E</kbd> — поворот · кнопка мыши — огонь'
       : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — бег · мышь — прицел · кнопка мыши — огонь';
@@ -486,15 +477,7 @@ export class UI {
       g.beginPath(); g.arc(s.sx + dx, s.sy + dy, 24, 0, Math.PI * 2); g.fill();
     };
     draw(input.sticks.move, 'rgba(255,255,255,.7)', false);
-    const a = input.sticks.aim;
-    if (a && input.aimMode === 'point' && localStorage.getItem('cam') !== 'chase') {
-      // прицел-перекрестие прямо под пальцем
-      g.lineWidth = 2.5; g.strokeStyle = 'rgba(229,72,59,.9)';
-      g.beginPath(); g.arc(a.x, a.y, 26, 0, Math.PI * 2); g.stroke();
-      g.beginPath();
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(a.x + dx * 16, a.y + dy * 16); g.lineTo(a.x + dx * 36, a.y + dy * 36); }
-      g.stroke();
-    } else draw(a, 'rgba(242,163,58,.85)', input.firing);
+    draw(input.sticks.aim, 'rgba(242,163,58,.85)', false);
   }
 
   // ===== Награды и события боя =====

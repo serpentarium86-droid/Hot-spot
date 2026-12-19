@@ -46,6 +46,9 @@ export class Character {
   /** вызывается на каждом шаге — пыль/следы/звук */
   onStep: ((p: THREE.Vector3) => void) | null = null;
   visibleToMe = true;
+  /** исходные повороты таза и корпуса: поворот ног добавляется к ним заново каждый кадр */
+  private restHips = new THREE.Quaternion();
+  private restSpine = new THREE.Quaternion();
 
   constructor(readonly id: string, name: string, color: string, outline: boolean, isMe: boolean) {
     this.rig = createSoldier(color);
@@ -59,6 +62,8 @@ export class Character {
       this.outline.frustumCulled = false;
       this.rig.mesh.add(this.outline);
     }
+    this.restHips.copy(this.rig.bones.hips.quaternion);
+    this.restSpine.copy(this.rig.bones.spine.quaternion);
     this.mixer = new THREE.AnimationMixer(this.rig.mesh);
     for (const [k, clip] of Object.entries(this.rig.clips)) {
       const a = this.mixer.clipAction(clip);
@@ -161,6 +166,11 @@ export class Character {
       this.act.walk.timeScale = ts; this.act.run.timeScale = ts * 0.9;
       this.stepAcc += s * dt;
       if (this.stepAcc > 0.8 && s > 1) { this.stepAcc = 0; this.onStep?.(this.pos); }
+      // БАГ «юла»: поворот ног ниже добавлялся к повороту таза каждый кадр. Пока ни одна анимация
+      // не перезаписывала таз (до первой смерти — прыжок после возрождения потом это маскировал),
+      // поворот накапливался, и боец крутился. Теперь каждый кадр начинаем с исходной позы.
+      this.rig.bones.hips.quaternion.copy(this.restHips);
+      this.rig.bones.spine.quaternion.copy(this.restSpine);
       this.mixer.update(dt);
       // ноги поворачиваем в сторону бега, корпус — обратно к прицелу
       const legYaw = s > 0.5 ? THREE.MathUtils.clamp(rel, -1.1, 1.1) : 0;

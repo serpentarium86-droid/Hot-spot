@@ -6,7 +6,8 @@ const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 const { MAPS, MAP_ORDER } = require('./shared/maps.js');
-let mapIndex = -1;
+// START_MAP=ballast — начать с конкретной карты (для проверки)
+let mapIndex = Math.max(0, MAP_ORDER.indexOf(process.env.START_MAP)) - 1;
 let MAP = MAPS[MAP_ORDER[0]];
 const C = require('./shared/config.js');
 
@@ -190,6 +191,35 @@ function botThink(b, now, dt) {
   }
 }
 
+// ===== Автоприцел игроков =====
+// Враг считается видимым, если он в конусе обзора (90°) вокруг направления взгляда, ближе VIEW_DIST
+// и между нами нет стены — те же правила, что у тумана войны на клиенте.
+const VIEW_DIST = 750, HALF_FOV = Math.PI / 4, AIM_REACTION = 0.12;
+function autoAim(p, dt) {
+  if (p.view === undefined) p.view = p.angle;
+  let target = null, best = VIEW_DIST;
+  for (const q of Object.values(players)) {
+    if (q === p || !q.inGame || !q.alive) continue;
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d >= best) continue;
+    let da = Math.atan2(q.y - p.y, q.x - p.x) - p.view;
+    while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+    if (Math.abs(da) > HALF_FOV) continue;
+    if (!lineOfSight(p.x, p.y, q.x, q.y)) continue;
+    best = d; target = q;
+  }
+  if (target) {
+    if (p.aimTarget !== target.id) { p.aimTarget = target.id; p.aimDelay = AIM_REACTION; } // короткая реакция, как у человека
+    p.aimDelay -= dt;
+    p.angle = Math.atan2(target.y - p.y, target.x - p.x);
+    p.fire = p.aimDelay <= 0;
+  } else {
+    p.aimTarget = null;
+    p.angle = p.view;
+    p.fire = !!p.manualFire;
+  }
+}
+
 const COLORS = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085', '#7f8c8d', '#b7950b'];
 
 function maxHp(p) { return p.loadout.gear.includes('medkit') ? 130 : C.BASE_HP; }
@@ -266,9 +296,12 @@ io.on('connection', (socket) => {
     p.dx = dx; p.dy = dy;
     const ax = Number(inp.ax) || 0, ay = Number(inp.ay) || 0;
     const aiming = Math.hypot(ax, ay) > 0.05;
-    if (aiming) p.angle = Math.atan2(ay, ax);
-    else if (len > 0.05) p.angle = Math.atan2(dy, dx);
-    p.fire = !!inp.fire && aiming;
+    // view — куда смотрит игрок (правый джойстик, мышь или направление бега).
+    // Само оружие поворачивает автоприцел в тике сервера.
+    if (aiming) p.view = Math.atan2(ay, ax);
+    else if (len > 0.05) p.view = Math.atan2(dy, dx);
+    p.manualFire = !!inp.fire && aiming;
+    p.fire = p.manualFire;
   });
 
   socket.on('disconnect', () => {
@@ -308,6 +341,7 @@ setInterval(() => {
     if (!p.inGame) continue;
     if (!p.alive) { if (match.phase === 'play' && now >= p.respawnAt) spawn(p); continue; }
     if (p.bot) botThink(p, now, dt);
+    else autoAim(p, dt);
     const W = C.WEAPONS[p.weapon];
     const speed = C.BASE_SPEED * W.speedMul * (p.loadout.gear.includes('boots') ? 1.2 : 1);
     const nx = p.x + p.dx * speed * dt;

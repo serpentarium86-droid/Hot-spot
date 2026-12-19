@@ -23,6 +23,7 @@ export const LIGHT_PRESETS: Record<string, LightPreset> = {
   oasis: { sunElevation: 32, sunAzimuth: 120, sunDrift: 16, sunColor: '#ffc27a', sunIntensity: 3.0, skyTop: '#4a6fa8', skyHorizon: '#f6b77d', ground: '#c99a62', hemiIntensity: 1.1, fogColor: '#f0c08e', fogDensity: 0.007, exposure: 1.08 },
   // Завод: вечер, холодное небо, тёплые лампы
   zavod: { sunElevation: 36, sunAzimuth: 200, sunDrift: 12, sunColor: '#ffa877', sunIntensity: 2.8, skyTop: '#2c3d66', skyHorizon: '#d08a6e', ground: '#77706c', hemiIntensity: 1.35, fogColor: '#7a6a72', fogDensity: 0.008, exposure: 1.3 },
+  ballast: { sunElevation: 44, sunAzimuth: 160, sunDrift: 14, sunColor: '#ffd49a', sunIntensity: 3.1, skyTop: '#4570a8', skyHorizon: '#f4c890', ground: '#c09460', hemiIntensity: 1.1, fogColor: '#eccb98', fogDensity: 0.005, exposure: 1.04 },
 };
 
 export class Environment {

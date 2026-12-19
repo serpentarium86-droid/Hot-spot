@@ -22,7 +22,6 @@ import { audio } from '../audio/Audio';
 import { UI } from '../ui/UI';
 
 const tmpV = new THREE.Vector3();
-const tmpNdc = new THREE.Vector2();
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Ящик с оружием: деревянный ящик, энергетический луч и вращающееся над ним оружие. */
@@ -80,7 +79,6 @@ export class Game {
   private chaseA = 0;
   /** последнее направление прицела мышью — когда курсор над самим бойцом, держим его */
   private lastMouseAim: { x: number; y: number } | null = null;
-  private lastTouchAim: { x: number; y: number } | null = null;
   private streak = 0;
   private lastKillAt = 0;
   private resultsShown = false;
@@ -112,7 +110,6 @@ export class Game {
     patchFowTree(this.coins);
 
     this.input = new Input(this.renderer.domElement);
-    this.input.aimMode = localStorage.getItem('aim') === 'stick' ? 'stick' : 'point';
     this.renderer.domElement.addEventListener('pointermove', (e) => {
       this.mouseNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     });
@@ -126,7 +123,6 @@ export class Game {
       stats: (on) => this.toggleStats(on),
       leave: () => this.ui.show('menu'),
       camera: (m) => { this.rig.mode = m; localStorage.setItem('cam', m); this.snapChase(); },
-      aim: (m) => { this.input.aimMode = m; localStorage.setItem('aim', m); },
       zoom: (z) => { this.rig.zoom = z; localStorage.setItem('camZoom', String(z)); },
     });
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
@@ -454,16 +450,15 @@ export class Game {
 
   /**
    * Управление в режиме «за спиной»: всё относительно взгляда бойца.
-   * Левый джойстик / WASD — вперёд-назад и вбок. Правый джойстик: влево-вправо — поворот,
-   * отвести дальше от центра — огонь. Мышь: курсор левее/правее центра — поворот, кнопка — огонь; Q/E — поворот.
+   * Левый джойстик / WASD — вперёд-назад и вбок. Правый джойстик: влево-вправо — поворот обзора,
+   * стреляет автоприцел. Мышь: курсор левее/правее центра — поворот, кнопка — огонь; Q/E — поворот.
    */
-  private readChase(dt: number, alive: boolean): { dx: number; dy: number; ax: number; ay: number; fire: boolean } {
+  private readChase(dt: number, alive: boolean, bodyA: number): { dx: number; dy: number; ax: number; ay: number; fire: boolean } {
     const raw = this.input.read(null);
     let turn = 0, fire = false;
     const am = Input.stickVec(this.input.sticks.aim);
     if (am.len > 0) {
-      turn = Math.sign(am.x) * Math.max(0, Math.abs(am.x) - 0.12) / 0.88;
-      fire = am.len > 0.35;
+      turn = Math.sign(am.x) * Math.max(0, Math.abs(am.x) - 0.12) / 0.88;   // стреляет автоприцел
     } else if (this.input.mouse.used) {
       const mx = this.mouseNdc.x;
       turn = Math.abs(mx) > 0.12 ? Math.sign(mx) * Math.min(1, (Math.abs(mx) - 0.12) / 0.6) : 0;
@@ -472,11 +467,11 @@ export class Game {
     if (this.input.key('q') || this.input.key('й')) turn = -1;
     if (this.input.key('e') || this.input.key('у')) turn = 1;
     if (alive) this.chaseA += turn * Math.abs(turn) * 3.2 * dt;
-    const a = this.chaseA;
-    const fx = Math.cos(a), fy = Math.sin(a);       // вперёд на карте
-    const rx = -Math.sin(a), ry = Math.cos(a);      // вправо на карте
+    // бег — относительно того, куда смотрит камера (она за спиной бойца), взгляд — chaseA
+    const fx = Math.cos(bodyA), fy = Math.sin(bodyA);
+    const rx = -Math.sin(bodyA), ry = Math.cos(bodyA);
     const fwd = -raw.dy, side = raw.dx;              // джойстик вверх = вперёд
-    return { dx: fx * fwd + rx * side, dy: fy * fwd + ry * side, ax: fx, ay: fy, fire };
+    return { dx: fx * fwd + rx * side, dy: fy * fwd + ry * side, ax: Math.cos(this.chaseA), ay: Math.sin(this.chaseA), fire };
   }
 
   /** При переключении камеры: поворот «за спиной» берём с текущего направления бойца. */
@@ -526,15 +521,11 @@ export class Game {
       // Упреждение к прицелу. С мышью — по положению курсора на экране, а не по повороту бойца:
       // иначе камера сдвигается → точка под курсором смещается → боец поворачивается → камера снова сдвигается,
       // и персонаж начинает сам крутиться («юла»).
-      const finger = this.input.aimMode === 'point' ? this.input.sticks.aim : null;
-      const look = finger && this.rig.mode === 'top'
-        ? new THREE.Vector3((finger.x / innerWidth) * 2 - 1, 0, (finger.y / innerHeight) * 2 - 1).clampLength(0, 1).multiplyScalar(0.6)
-        : this.input.mouse.used && this.rig.mode === 'top'
+      const look = this.input.mouse.used && this.rig.mode === 'top'
           ? new THREE.Vector3(this.mouseNdc.x, 0, -this.mouseNdc.y).clampLength(0, 1)
           : new THREE.Vector3(Math.sin(me.facing), 0, Math.cos(me.facing));
       this.lastFocus.copy(me.pos);
-      const chaseFacing = Math.PI / 2 - this.chaseA;
-      this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3(), false, meNet!.alive ? chaseFacing : me.facing);
+      this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3(), false, me.facing);
     } else if (this.map) {
       this.menuOrbit += rawDt * 0.05;
       const cx = this.map.w * PX / 2, cz = this.map.h * PX / 2;
@@ -556,19 +547,7 @@ export class Game {
           aim = this.lastMouseAim;
         }
       }
-      // прицел пальцем: точка под пальцем на экране → луч из камеры → точка на земле → вектор от бойца
-      let touchAim: { x: number; y: number } | null = null;
-      const f = this.input.sticks.aim;
-      if (me && f && this.input.aimMode === 'point' && this.rig.mode === 'top') {
-        this.ray.setFromCamera(tmpNdc.set((f.x / innerWidth) * 2 - 1, -(f.y / innerHeight) * 2 + 1), this.rig.camera);
-        const hit = this.ray.ray.intersectPlane(this.aimPlane, tmpV);
-        if (hit) {
-          const ax = hit.x - me.pos.x, ay = hit.z - me.pos.z;
-          if (Math.hypot(ax, ay) > 1.2) this.lastTouchAim = { x: ax, y: ay };
-          touchAim = this.lastTouchAim;
-        }
-      } else this.lastTouchAim = null;
-      const s = this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive) : this.input.read(aim, touchAim);
+      const s = this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive, me ? Math.PI / 2 - me.facing : this.chaseA) : this.input.read(aim);
       const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(2)},${s.ay.toFixed(2)},${s.fire}`;
       if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire }); }
     }

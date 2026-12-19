@@ -9,7 +9,7 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-C34ol_i4.js"></script>
+  <script type="module" crossorigin src="./assets/index-B6YseE3u.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-DgqmjhwE.css">
 </head>
 <body>
@@ -85,9 +85,6 @@
       <label class="field"><span>Камера</span>
         <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной (поворачивается с бойцом)</button></div>
       </label>
-      <label class="field"><span>Прицел пальцем</span>
-        <div class="seg" id="aimSeg"><button data-aim="point" data-sfx>В точку касания</button><button data-aim="stick" data-sfx>Джойстик</button></div>
-      </label>
       <label class="field"><span>Отдаление камеры <b id="zoomV"></b></span><input type="range" id="zoom" min="80" max="160" step="5" /></label>
       <label class="field"><span>Громкость <b id="volV"></b></span><input type="range" id="vol" min="0" max="100" /></label>
       <label class="field"><span>Атмосфера <b id="ambV"></b></span><input type="range" id="amb" min="0" max="100" /></label>
@@ -125,7 +122,7 @@
     <div class="dmg-edge" id="dmgEdge"></div>
     <div class="coach" id="coach">
       <div class="zone move"><div class="finger"><i></i></div><b>Бег</b><span>Левый палец — в любом месте левой половины</span></div>
-      <div class="zone aim"><div class="finger"><i></i></div><b>Прицел и огонь</b><span>Правый палец. Отведи дальше от центра — стрельба</span></div>
+      <div class="zone aim"><div class="finger"><i></i></div><b>Направление обзора</b><span>Правый палец. Отведи дальше от центра — стрельба</span></div>
       <div class="zone pc"><b>Управление</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — бег · мышь — прицел · кнопка мыши — огонь</span></div>
       <button class="primary" id="coachOk" data-sfx>Понятно</button>
     </div>

@@ -106,8 +106,66 @@
         { x: 250, y: 860, w: 60, h: 60, type: 'crate' }, { x: 1900, y: 900, w: 60, h: 60, type: 'crate' },
       ],
     },
+
+    // ---------- 4. Балласт: пустынная железнодорожная развязка ----------
+    // Своя планировка: две точки боя (депо на северо-западе, водокачка на юго-востоке),
+    // вокзал в центре, два пути с вагонами и переезды между ними.
+    ballast: {
+      name: 'Балласт', desc: 'Развязка в пустыне: депо, вокзал, водокачка и вагоны на путях', w: 2400, h: 1600, wallColor: '#a88a62',
+      floors: [
+        { x: 0, y: 0, w: 2400, h: 1600, type: 'sand' },
+        { x: 40, y: 300, w: 2320, h: 120, type: 'darksand' },
+        { x: 40, y: 1180, w: 2320, h: 120, type: 'darksand' },
+        { x: 1140, y: 420, w: 120, h: 760, type: 'asphalt' },
+        { x: 960, y: 600, w: 480, h: 340, type: 'stone' },
+        { x: 120, y: 500, w: 420, h: 340, type: 'concrete' },
+        { x: 1830, y: 760, w: 450, h: 360, type: 'stone' },
+      ],
+      walls: [
+        ...border(2400, 1600),
+        // вагоны на верхнем пути (между ними — переезды)
+        { x: 180, y: 320, w: 280, h: 80, type: 'container', color: '#8a4a2a' },
+        { x: 560, y: 320, w: 280, h: 80, type: 'container', color: '#2f5c9c' },
+        { x: 1420, y: 320, w: 280, h: 80, type: 'container', color: '#9c3b30' },
+        { x: 1880, y: 320, w: 280, h: 80, type: 'container', color: '#5a6b3a' },
+        // вагоны на нижнем пути
+        { x: 300, y: 1200, w: 280, h: 80, type: 'container', color: '#b0702a' },
+        { x: 780, y: 1200, w: 280, h: 80, type: 'container', color: '#2f7d4a' },
+        { x: 1340, y: 1200, w: 280, h: 80, type: 'container', color: '#8a4a2a' },
+        { x: 1800, y: 1200, w: 280, h: 80, type: 'container', color: '#2f5c9c' },
+        // депо (точка A): ангар без крыши с тремя проходами
+        { x: 120, y: 500, w: 180, h: 30, type: 'wall' }, { x: 390, y: 500, w: 150, h: 30, type: 'wall' },
+        { x: 120, y: 500, w: 30, h: 340, type: 'wall' },
+        { x: 120, y: 810, w: 280, h: 30, type: 'wall' },
+        { x: 510, y: 500, w: 30, h: 160, type: 'wall' },
+        { x: 200, y: 590, w: 70, h: 70, type: 'crate' }, { x: 270, y: 590, w: 70, h: 70, type: 'crate' },
+        { x: 380, y: 700, w: 60, h: 60, type: 'crate' },
+        // вокзал в центре и платформы
+        { x: 1000, y: 650, w: 400, h: 240, type: 'house' },
+        { x: 900, y: 520, w: 200, h: 26, type: 'wall' }, { x: 1300, y: 520, w: 200, h: 26, type: 'wall' },
+        { x: 900, y: 1020, w: 200, h: 26, type: 'wall' }, { x: 1300, y: 1020, w: 200, h: 26, type: 'wall' },
+        // жилые дома и склады по краям
+        { x: 640, y: 560, w: 220, h: 200, type: 'house' }, { x: 640, y: 880, w: 220, h: 200, type: 'house' },
+        { x: 1560, y: 520, w: 240, h: 180, type: 'house' }, { x: 120, y: 980, w: 300, h: 150, type: 'house' },
+        { x: 1960, y: 470, w: 300, h: 180, type: 'house' }, { x: 120, y: 1380, w: 360, h: 140, type: 'house' },
+        { x: 900, y: 1380, w: 300, h: 140, type: 'house' }, { x: 1500, y: 1390, w: 260, h: 130, type: 'house' },
+        { x: 700, y: 90, w: 300, h: 150, type: 'house' }, { x: 1350, y: 90, w: 260, h: 150, type: 'house' },
+        // водокачка (точка B): бак на опорах, ящики и низкие стенки
+        { x: 2000, y: 880, w: 120, h: 120, type: 'fountain' },
+        { x: 1830, y: 760, w: 30, h: 150, type: 'wall' }, { x: 1830, y: 1000, w: 30, h: 120, type: 'wall' },
+        { x: 1830, y: 760, w: 160, h: 30, type: 'wall' },
+        { x: 2180, y: 820, w: 60, h: 60, type: 'crate' }, { x: 2180, y: 880, w: 60, h: 60, type: 'crate' },
+        { x: 1920, y: 1060, w: 70, h: 50, type: 'crate' },
+        // стрелочные посты и укрытия на открытых местах
+        { x: 1000, y: 260, w: 90, h: 50, type: 'machine' }, { x: 1700, y: 1110, w: 90, h: 60, type: 'machine' },
+        { x: 1160, y: 200, w: 60, h: 60, type: 'crate' }, { x: 1190, y: 1430, w: 60, h: 60, type: 'crate' },
+        { x: 1560, y: 860, w: 60, h: 60, type: 'crate' }, { x: 780, y: 450, w: 60, h: 60, type: 'crate' },
+        { x: 2200, y: 1400, w: 70, h: 70, type: 'crate' }, { x: 2200, y: 180, w: 70, h: 70, type: 'crate' },
+        { x: 300, y: 180, w: 70, h: 70, type: 'crate' },
+      ],
+    },
   };
-  const MAP_ORDER = ['sklad', 'oasis', 'zavod'];
+  const MAP_ORDER = ['sklad', 'oasis', 'zavod', 'ballast'];
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { MAPS, MAP_ORDER };
   else { root.MAPS = MAPS; root.MAP_ORDER = MAP_ORDER; }

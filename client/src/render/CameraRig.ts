@@ -52,17 +52,16 @@ export class CameraRig {
     let height: number, back: number;
     const want = target.clone();
     if (chase) {
-      let d = facing! - this.yaw;
-      while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-      this.yaw += snap ? d : d * (1 - Math.pow(0.002, dt));
+      // камера жёстко привязана к спине бойца: тот же поворот и та же точка, без запаздывания
+      this.yaw = facing!;
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      want.x += fx * 5 * z; want.z += fz * 5 * z;   // смотрим вперёд, а не на макушку
-      height = (this.portrait ? 15 : 11) * z;
-      back = (this.portrait ? 12 : 10) * z;
-      if (snap) this.focus.copy(want); else this.focus.lerp(want, 1 - Math.pow(0.0005, dt));
+      want.x += fx * 4 * z; want.z += fz * 4 * z;   // смотрим вперёд, а не на макушку
+      height = (this.portrait ? 9 : 6.5) * z;
+      back = (this.portrait ? 7 : 5.5) * z;
+      this.focus.copy(want);
       this.applyShake(dt);
       const off = this.shakeOffset();
-      this.camera.position.set(this.focus.x - fx * (back + 5 * z), height, this.focus.z - fz * (back + 5 * z)).add(off);
+      this.camera.position.set(this.focus.x - fx * (back + 4 * z), height, this.focus.z - fz * (back + 4 * z)).add(off);
       this.camera.lookAt(this.focus.x + off.x * 0.5, 0, this.focus.z + off.z * 0.5);
     } else {
       want.addScaledVector(lookAhead, 2.6 * z);
