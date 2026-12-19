@@ -34,6 +34,8 @@ const publicProfile = (pr) => ({ name: pr.name, money: pr.money, kills: pr.kills
 
 // ===== Сервер =====
 const app = express();
+// свои картинки (иконки оружия и снаряжения) — папка custom/, сборка её не трогает
+app.use(express.static(path.join(__dirname, 'custom')));
 app.use(express.static(path.join(__dirname, 'dist')));                 // 3D-клиент (собранный Vite)
 app.use('/shared', express.static(path.join(__dirname, 'shared')));    // общие карты и настройки
 app.use('/classic', express.static(path.join(__dirname, 'classic')));  // старая 2D-версия для слабых устройств
@@ -87,8 +89,11 @@ let botTarget = Number(process.env.BOTS || 3); // сколько ботов де
 const newCoin = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot(COIN_R) });
 const newBox = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot(20), weapon: C.LOOT.weapons[Math.floor(Math.random() * C.LOOT.weapons.length)], readyAt: 0 });
 
+let chosenMap = null;          // карта, которую игрок выбрал в меню на следующий матч
 function startMatch() {
-  mapIndex = (mapIndex + 1) % MAP_ORDER.length;   // карты меняются по кругу каждый матч
+  // карты меняются по кругу каждый матч, если игрок не выбрал свою
+  mapIndex = chosenMap ? MAP_ORDER.indexOf(chosenMap) : (mapIndex + 1) % MAP_ORDER.length;
+  chosenMap = null;
   MAP = MAPS[MAP_ORDER[mapIndex]];
   match.phase = 'play';
   match.number++;
@@ -129,7 +134,7 @@ function endMatch() {
 
 const matchInfo = () => ({
   phase: match.phase, endsAt: match.endsAt, now: Date.now(), results: match.results, mode: 'Deathmatch',
-  map: MAP_ORDER[mapIndex], nextMap: MAP_ORDER[(mapIndex + 1) % MAP_ORDER.length], bots: botTarget,
+  map: MAP_ORDER[mapIndex], nextMap: chosenMap || MAP_ORDER[(mapIndex + 1) % MAP_ORDER.length], bots: botTarget,
 });
 
 // ===== Боты =====
@@ -194,19 +199,37 @@ function botThink(b, now, dt) {
 // ===== Автоприцел игроков =====
 // Враг считается видимым, если он в конусе обзора (90°) вокруг направления взгляда, ближе VIEW_DIST
 // и между нами нет стены — те же правила, что у тумана войны на клиенте.
-const VIEW_DIST = 750, HALF_FOV = Math.PI / 4, AIM_REACTION = 0.12;
+// Дальность автоприцела примерно равна тому, что видно на экране, а не всей дальности тумана войны.
+const AIM_DIST = 560, HALF_FOV = Math.PI / 4, KEEP_FOV = HALF_FOV + 0.2, AIM_REACTION = 0.2;
+const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+// Враг виден целиком: свободны и линия «центр — центр», и линии к обоим его плечам.
+// Так автоприцел не цепляется за того, кто только краем выглядывает из-за угла стены.
+function clearlyVisible(p, q) {
+  if (!lineOfSight(p.x, p.y, q.x, q.y)) return false;
+  const a = Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2, o = RADIUS * 0.8;
+  const ox = Math.cos(a) * o, oy = Math.sin(a) * o;
+  return lineOfSight(p.x, p.y, q.x + ox, q.y + oy) && lineOfSight(p.x, p.y, q.x - ox, q.y - oy);
+}
+function aimable(p, q, halfFov) {
+  if (!q || q === p || !q.inGame || !q.alive) return false;
+  const d = Math.hypot(q.x - p.x, q.y - p.y);
+  if (d > AIM_DIST) return false;
+  if (Math.abs(wrapA(Math.atan2(q.y - p.y, q.x - p.x) - p.view)) > halfFov) return false;
+  return clearlyVisible(p, q);
+}
 function autoAim(p, dt) {
   if (p.view === undefined) p.view = p.angle;
-  let target = null, best = VIEW_DIST;
-  for (const q of Object.values(players)) {
-    if (q === p || !q.inGame || !q.alive) continue;
-    const d = Math.hypot(q.x - p.x, q.y - p.y);
-    if (d >= best) continue;
-    let da = Math.atan2(q.y - p.y, q.x - p.x) - p.view;
-    while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
-    if (Math.abs(da) > HALF_FOV) continue;
-    if (!lineOfSight(p.x, p.y, q.x, q.y)) continue;
-    best = d; target = q;
+  // 1) держим текущую цель, пока она видна и игрок смотрит в её сторону — пробегающий рядом не перехватит прицел
+  let target = p.aimTarget && aimable(p, players[p.aimTarget], KEEP_FOV) ? players[p.aimTarget] : null;
+  // 2) новая цель — та, что ближе всего к направлению взгляда (а не просто ближайшая)
+  if (!target) {
+    let bestScore = Infinity;
+    for (const q of Object.values(players)) {
+      if (!aimable(p, q, HALF_FOV)) continue;
+      const da = Math.abs(wrapA(Math.atan2(q.y - p.y, q.x - p.x) - p.view));
+      const score = da * 400 + Math.hypot(q.x - p.x, q.y - p.y) * 0.3;
+      if (score < bestScore) { bestScore = score; target = q; }
+    }
   }
   if (target) {
     if (p.aimTarget !== target.id) { p.aimTarget = target.id; p.aimDelay = AIM_REACTION; } // короткая реакция, как у человека
@@ -271,6 +294,16 @@ io.on('connection', (socket) => {
     saveProfiles();
     socket.emit('profile', publicProfile(pr));
     socket.emit('loadout', p.loadout);
+  });
+
+  // Выбор карты в меню. Если в бою сейчас никого из людей нет — новый матч начинается сразу на этой карте,
+  // иначе она станет следующей.
+  socket.on('map', (id) => {
+    if (!MAPS[id] || !MAP_ORDER.includes(id)) return;
+    const humansInGame = Object.values(players).some((q) => !q.bot && q.inGame);
+    chosenMap = id;
+    if (!humansInGame && match.phase === 'play') startMatch();
+    else io.emit('match', matchInfo());
   });
 
   socket.on('bots', (n) => {

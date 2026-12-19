@@ -1,0 +1,1 @@
+Сюда кладутся свои картинки иконок: pistol.png, smg.png, shotgun.png, rifle.png, sniper.png, helmet.png, boots.png, stabilizer.png, medkit.png (подойдут и .jpg, .webp). Если картинки нет — остаётся нарисованная.

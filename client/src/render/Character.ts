@@ -49,6 +49,12 @@ export class Character {
   /** исходные повороты таза и корпуса: поворот ног добавляется к ним заново каждый кадр */
   private restHips = new THREE.Quaternion();
   private restSpine = new THREE.Quaternion();
+  private restNeck = new THREE.Quaternion();
+  /** недавно стрелял: корпус не качается, чтобы ствол смотрел на цель */
+  private fireT = 0;
+  /** «живой» корпус: опережение при повороте и лёгкое покачивание влево-вправо */
+  private torsoLead = 0;
+  private t = Math.random() * 10;
 
   constructor(readonly id: string, name: string, color: string, outline: boolean, isMe: boolean) {
     this.rig = createSoldier(color);
@@ -64,6 +70,7 @@ export class Character {
     }
     this.restHips.copy(this.rig.bones.hips.quaternion);
     this.restSpine.copy(this.rig.bones.spine.quaternion);
+    this.restNeck.copy(this.rig.bones.neck.quaternion);
     this.mixer = new THREE.AnimationMixer(this.rig.mesh);
     for (const [k, clip] of Object.entries(this.rig.clips)) {
       const a = this.mixer.clipAction(clip);
@@ -122,7 +129,7 @@ export class Character {
     return m ? m.getWorldPosition(out) : out.copy(this.pos).setY(1.3);
   }
 
-  fire(): void { const a = this.act.fire; a.reset(); a.setEffectiveWeight(1); a.play(); }
+  fire(): void { this.fireT = 0.8; const a = this.act.fire; a.reset(); a.setEffectiveWeight(1); a.play(); }
 
   private die(): void {
     this.alive = false; this.deadT = 0;
@@ -146,7 +153,11 @@ export class Character {
     if (this.alive) this.pos.lerp(this.target, 1 - Math.pow(0.0005, dt));
     this.vel.subVectors(this.pos, prev).divideScalar(Math.max(dt, 1e-4));
     this.speed += (this.vel.length() - this.speed) * Math.min(1, dt * 10);
-    this.facing += wrap(this.targetFacing - this.facing) * Math.min(1, dt * 16);
+    const turnLeft = wrap(this.targetFacing - this.facing);
+    this.facing += turnLeft * Math.min(1, dt * 16);
+    // корпус чуть опережает поворот (как будто боец сначала разворачивает плечи)
+    this.torsoLead += (THREE.MathUtils.clamp(turnLeft * 0.9, -0.45, 0.45) - this.torsoLead) * Math.min(1, dt * 10);
+    this.t += dt;
     this.root.position.copy(this.pos);
     this.overlay.position.copy(this.pos);
     this.root.rotation.y = this.facing;
@@ -171,12 +182,21 @@ export class Character {
       // поворот накапливался, и боец крутился. Теперь каждый кадр начинаем с исходной позы.
       this.rig.bones.hips.quaternion.copy(this.restHips);
       this.rig.bones.spine.quaternion.copy(this.restSpine);
+      this.rig.bones.neck.quaternion.copy(this.restNeck);
       this.mixer.update(dt);
       // ноги поворачиваем в сторону бега, корпус — обратно к прицелу
       const legYaw = s > 0.5 ? THREE.MathUtils.clamp(rel, -1.1, 1.1) : 0;
       const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), legYaw);
       this.rig.bones.hips.quaternion.premultiply(qy);
       this.rig.bones.spine.quaternion.premultiply(qy.invert());
+      // плечи поворачиваются влево-вправо: опережение поворота + спокойное покачивание, на бегу слабее
+      this.fireT = Math.max(0, this.fireT - dt);
+      const calm = (1 - THREE.MathUtils.clamp(s / 4, 0, 0.7)) * (this.fireT > 0 ? 0.15 : 1);
+      const sway = (Math.sin(this.t * 1.15) * 0.12 + Math.sin(this.t * 0.47 + 1.3) * 0.07) * calm;
+      const qt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.torsoLead + sway);
+      this.rig.bones.spine.quaternion.premultiply(qt);
+      // голова немного «смотрит» обратно, чтобы взгляд оставался на цели
+      this.rig.bones.neck.quaternion.premultiply(qt.invert().slerp(new THREE.Quaternion(), 0.5));
     } else {
       this.deadT += dt;
       this.mixer.update(dt);

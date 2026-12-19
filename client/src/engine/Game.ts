@@ -122,10 +122,16 @@ export class Game {
       quality: (q) => this.setQuality(q),
       stats: (on) => this.toggleStats(on),
       leave: () => this.ui.show('menu'),
+      map: (id) => this.net.emit('map', id),
       camera: (m) => { this.rig.mode = m; localStorage.setItem('cam', m); this.snapChase(); },
       zoom: (z) => { this.rig.zoom = z; localStorage.setItem('camZoom', String(z)); },
     });
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+    // игра свёрнута, экран погас или пришёл звонок — глушим звук и отпускаем джойстики
+    const onHide = (): void => { audio.setHidden(true); this.input.reset(); };
+    document.addEventListener('visibilitychange', () => (document.hidden ? onHide() : audio.setHidden(false)));
+    addEventListener('pagehide', onHide);
+    addEventListener('blur', () => { if (document.hidden) onHide(); });
 
     this.net = new Net({
       welcome: (d) => { this.myId = d.id; this.onProfile(d.profile); this.onLoadout(d.loadout); this.onMatch(d.match); },

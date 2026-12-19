@@ -49,6 +49,14 @@ export class GameAudio {
   volume = Number(localStorage.getItem('volume') ?? 70) / 100;
   ambience = Number(localStorage.getItem('ambience') ?? 60) / 100;
 
+  /** Свёрнутая вкладка или звонок: весь звук на паузу, чтобы стрельба не шла в динамик и микрофон. */
+  private hidden = false;
+  setHidden(h: boolean): void {
+    this.hidden = h;
+    if (!this.ac) return;
+    if (h) void this.ac.suspend(); else void this.ac.resume();
+  }
+
   /** Браузеры разрешают звук только после жеста пользователя. */
   unlock(): void {
     if (!this.ac) {
@@ -71,7 +79,7 @@ export class GameAudio {
       this.setVolume(this.volume); this.setAmbience(this.ambience);
       if (this.mapId) { const m = this.mapId; this.mapId = ''; this.setMap(m, []); }
     }
-    if (this.ac.state === 'suspended') void this.ac.resume();
+    if (this.ac.state === 'suspended' && !this.hidden) void this.ac.resume();
   }
 
   setVolume(v: number): void {

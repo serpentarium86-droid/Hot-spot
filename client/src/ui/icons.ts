@@ -134,3 +134,28 @@ export const GEAR_ICONS: Record<GearId, string> = {
     `<path d="M60 16v14M53 23h14" stroke="${LINE}" stroke-width="7.5" stroke-linecap="round"/>` +
     `<path d="M60 16v14M53 23h14" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/>` + spark(82, 9)),
 };
+
+/**
+ * Свои картинки вместо нарисованных иконок: положи файлы в custom/icons/ с именами
+ * pistol, smg, shotgun, rifle, sniper, helmet, boots, stabilizer, medkit (.png, .webp или .jpg).
+ * Чего нет — остаётся нарисованная иконка. onChange вызывается, когда что-то заменилось.
+ */
+export function loadIconOverrides(onChange: () => void): void {
+  const ids = [...Object.keys(WEAPON_ICONS), ...Object.keys(GEAR_ICONS)];
+  const exts = ['png', 'webp', 'jpg', 'jpeg'];
+  for (const id of ids) {
+    const tryExt = (i: number): void => {
+      if (i >= exts.length) return;
+      const src = `icons/${id}.${exts[i]}`;
+      const img = new Image();
+      img.onload = () => {
+        const html = `<img class="icon-img" src="${src}" alt="" draggable="false">`;
+        if (id in WEAPON_ICONS) WEAPON_ICONS[id as WeaponId] = html; else GEAR_ICONS[id as GearId] = html;
+        onChange();
+      };
+      img.onerror = () => tryExt(i + 1);
+      img.src = src;
+    };
+    tryExt(0);
+  }
+}

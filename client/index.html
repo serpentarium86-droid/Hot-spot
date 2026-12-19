@@ -48,8 +48,10 @@
         <div class="rank-bar" id="rankBar"><i id="rankFill"></i><small id="rankNext"></small></div>
         <div class="stats" id="stats"></div>
         <div class="map-card" id="mapCard">
+          <button class="map-arrow l" id="mapPrev" data-sfx aria-label="Предыдущая карта">‹</button>
           <div class="map-thumb"><canvas id="mapThumb" width="240" height="140"></canvas></div>
-          <div class="map-info"><small>Карта</small><b id="mapName">—</b><span id="mapDesc"></span><em id="mapNext"></em></div>
+          <div class="map-info"><small>Карта</small><b id="mapName">—</b><span id="mapDesc"></span><em id="mapNext"></em><b class="map-pick" id="mapPick" hidden></b></div>
+          <button class="map-arrow r" id="mapNextBtn" data-sfx aria-label="Следующая карта">›</button>
         </div>
         <div class="row cam">
           <span>Камера</span>

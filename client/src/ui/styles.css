@@ -506,3 +506,22 @@ body.lowfx #menu.show .play { animation: none; }
   .panel.shop .hint { margin-top: 8px; }
   .tabs .kit { display: none; }
 }
+
+/* выбор карты */
+.row.map-pick { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.row.map-pick span { flex: 1; font-size: 13px; opacity: .8; }
+.row.map-pick b { font-family: 'Russo One'; font-size: 15px; min-width: 84px; text-align: center; color: var(--accent); }
+@media (max-height: 460px) and (orientation: landscape) { .map-card .map-info span { display: none; } }
+/* свои картинки иконок: вписываются в ту же рамку, что и нарисованные */
+.icon-img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.card .icon-wrap .icon-img { height: 52px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
+.kit .icon-img, #weaponIcon .icon-img { height: 100%; }
+.kit .kw .icon-img { width: 56px; height: 22px; } .kit .kg .icon-img { width: 30px; height: 24px; }
+.weapon .icon-img { width: 48px; height: 28px; }
+
+.map-card { position: relative; align-items: center; }
+.map-arrow { flex: 0 0 auto; width: 30px; align-self: stretch; border: 1px solid var(--line); border-radius: 9px; background: rgba(0,0,0,.3);
+  color: var(--accent); font: 400 22px/1 'Russo One', sans-serif; display: grid; place-items: center; padding: 0; }
+.map-arrow:active { transform: scale(.92); }
+.map-card .map-info { flex: 1; }
+@media (pointer: coarse) { .map-arrow { width: 36px; min-height: 44px; } }

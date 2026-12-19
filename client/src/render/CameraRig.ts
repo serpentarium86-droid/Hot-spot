@@ -48,6 +48,9 @@ export class CameraRig {
   update(dt: number, target: THREE.Vector3, lookAhead: THREE.Vector3, snap = false, facing: number | null = null): void {
     this.t += dt;
     const chase = this.mode === 'chase' && facing !== null;
+    // за спиной угол обзора шире, чтобы видеть больше по сторонам
+    const fov = chase ? 55 : 40;
+    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     const z = this.zoom;
     let height: number, back: number;
     const want = target.clone();
@@ -55,13 +58,14 @@ export class CameraRig {
       // камера жёстко привязана к спине бойца: тот же поворот и та же точка, без запаздывания
       this.yaw = facing!;
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      want.x += fx * 4 * z; want.z += fz * 4 * z;   // смотрим вперёд, а не на макушку
-      height = (this.portrait ? 9 : 6.5) * z;
-      back = (this.portrait ? 7 : 5.5) * z;
+      // смотрим далеко вперёд, камера ниже — горизонт видно дальше
+      want.x += fx * 8 * z; want.z += fz * 8 * z;
+      height = (this.portrait ? 8 : 6) * z;
+      back = (this.portrait ? 6 : 4.2) * z;
       this.focus.copy(want);
       this.applyShake(dt);
       const off = this.shakeOffset();
-      this.camera.position.set(this.focus.x - fx * (back + 4 * z), height, this.focus.z - fz * (back + 4 * z)).add(off);
+      this.camera.position.set(this.focus.x - fx * (back + 8 * z), height, this.focus.z - fz * (back + 8 * z)).add(off);
       this.camera.lookAt(this.focus.x + off.x * 0.5, 0, this.focus.z + off.z * 0.5);
     } else {
       want.addScaledVector(lookAhead, 2.6 * z);

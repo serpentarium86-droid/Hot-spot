@@ -2,7 +2,7 @@ import type { GearId, MatchInfo, MapDef, NetPlayer, NetState, Profile, Loadout, 
 import { QUALITY, type QualityName } from '../engine/Quality';
 import { STICK_R, type Input } from '../engine/Input';
 import { audio } from '../audio/Audio';
-import { GEAR_ICONS, WEAPON_ICONS } from './icons';
+import { GEAR_ICONS, WEAPON_ICONS, loadIconOverrides } from './icons';
 import { countTo, DUR, EASE, flyCoins, floatText, installRipples, pop, reduced, shake, sparkle } from './motion';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -32,6 +32,7 @@ export interface UIHandlers {
   stats(on: boolean): void;
   leave(): void;
   camera(mode: 'top' | 'chase'): void;
+  map(id: string): void;
   zoom(z: number): void;
 }
 
@@ -130,6 +131,22 @@ export class UI {
     const showZoom = (): void => { $('zoomV').textContent = zoom.value + '%'; };
     showZoom();
     zoom.oninput = () => { showZoom(); h.zoom(Number(zoom.value) / 100); };
+
+    // ручной выбор карты: стрелки листают список, сервер сразу начинает матч на ней
+    // (если в бою нет других людей) или ставит её следующей
+    const pick = (step: number): void => {
+      const order = MAP_ORDER;
+      const cur = this.chosenMap ?? this.match?.map ?? order[0];
+      const id = order[(order.indexOf(cur) + step + order.length) % order.length];
+      this.chosenMap = id;
+      $('mapPick').textContent = MAPS[id]?.name ?? id;
+      h.map(id);
+    };
+    $('mapPrev').onclick = () => pick(-1);
+    $('mapNextBtn').onclick = () => pick(1);
+
+    // свои картинки оружия и снаряжения (custom/icons/*.png), если они есть
+    loadIconOverrides(() => { $('kit').dataset.k = ''; this.renderShop(false); });
 
     $('btnMenu').onclick = () => h.leave();
     $('coachOk').onclick = () => this.coach(false);
@@ -259,6 +276,10 @@ export class UI {
     $('mapName').textContent = map?.name ?? m.map;
     $('mapDesc').textContent = map?.desc ?? '';
     $('mapNext').textContent = m.nextMap && MAPS[m.nextMap] ? `Следующая: ${MAPS[m.nextMap].name}` : '';
+    // выбранная карта уже идёт — выбор выполнен; стоит следующей — показываем её
+    if (this.chosenMap === m.map || (this.chosenMap && this.chosenMap !== m.nextMap)) this.chosenMap = null;
+    $('mapPick').textContent = MAPS[this.chosenMap ?? m.map]?.name ?? '—';
+    if (this.chosenMap) $('mapNext').textContent = `Следующая (выбрана): ${MAPS[this.chosenMap].name}`;
     $('hudMap').textContent = map ? `${map.name} · Deathmatch` : '';
     $('botsN').textContent = String(m.bots);
     ($('botsMinus') as HTMLButtonElement).disabled = m.bots <= 0;
@@ -295,6 +316,7 @@ export class UI {
     $('rank').title = $('rankNext').textContent!;
   }
   private rankShown = false;
+  private chosenMap: string | null = null;
 
   /** Сводка бойца с текущим снаряжением: здоровье, защита, скорость, точность, урон. */
   private renderSummary(): void {
