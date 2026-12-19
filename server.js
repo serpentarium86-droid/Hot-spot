@@ -217,8 +217,23 @@ function aimable(p, q, halfFov) {
   if (Math.abs(wrapA(Math.atan2(q.y - p.y, q.x - p.x) - p.view)) > halfFov) return false;
   return clearlyVisible(p, q);
 }
+const ASSIST_FOV = 0.22;       // ±12°: доводка в схеме «шутер» берёт только врага рядом с перекрестием
 function autoAim(p, dt) {
   if (p.view === undefined) p.view = p.angle;
+  if (p.assist) {
+    let target = null, best = Infinity;
+    if (p.manualFire) {
+      for (const q of Object.values(players)) {
+        if (!aimable(p, q, ASSIST_FOV)) continue;
+        const da = Math.abs(wrapA(Math.atan2(q.y - p.y, q.x - p.x) - p.view));
+        if (da < best) { best = da; target = q; }
+      }
+    }
+    p.angle = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.view;
+    p.fire = !!p.manualFire;
+    p.aimTarget = null;
+    return;
+  }
   // 1) держим текущую цель, пока она видна и игрок смотрит в её сторону — пробегающий рядом не перехватит прицел
   let target = p.aimTarget && aimable(p, players[p.aimTarget], KEEP_FOV) ? players[p.aimTarget] : null;
   // 2) новая цель — та, что ближе всего к направлению взгляда (а не просто ближайшая)
@@ -335,6 +350,7 @@ io.on('connection', (socket) => {
     else if (len > 0.05) p.view = Math.atan2(dy, dx);
     p.manualFire = !!inp.fire && aiming;
     p.fire = p.manualFire;
+    p.assist = !!inp.assist;   // схема «шутер»: только доводка прицела при стрельбе, без автоогня
   });
 
   socket.on('disconnect', () => {

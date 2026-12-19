@@ -96,6 +96,7 @@ export class Game {
 
     this.rig = new CameraRig(innerWidth / innerHeight);
     this.rig.mode = localStorage.getItem('cam') === 'chase' ? 'chase' : 'top';
+    this.lookSens = Number(localStorage.getItem('lookSens')) || 0.0065;
     this.rig.zoom = Math.min(1.6, Math.max(0.8, Number(localStorage.getItem('camZoom')) || 1.15));
     this.env = new Environment(this.scene, this.renderer);
     this.scene.add(this.tracers.mesh, this.decals.group, this.muzzleLight);
@@ -110,6 +111,8 @@ export class Game {
     patchFowTree(this.coins);
 
     this.input = new Input(this.renderer.domElement);
+    this.input.scheme = localStorage.getItem('scheme') === 'tps' ? 'tps' : 'classic';
+    if (this.input.scheme === 'tps') { this.rig.mode = 'chase'; document.body.classList.add('scheme-tps'); }
     this.renderer.domElement.addEventListener('pointermove', (e) => {
       this.mouseNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     });
@@ -123,7 +126,9 @@ export class Game {
       stats: (on) => this.toggleStats(on),
       leave: () => this.ui.show('menu'),
       map: (id) => this.net.emit('map', id),
-      camera: (m) => { this.rig.mode = m; localStorage.setItem('cam', m); this.snapChase(); },
+      camera: (m) => { localStorage.setItem('cam', m); this.applyScheme(); },
+      scheme: (sc) => { this.input.scheme = sc; localStorage.setItem('scheme', sc); this.applyScheme(); },
+      sens: (v) => { this.lookSens = v; localStorage.setItem('lookSens', String(v)); },
       zoom: (z) => { this.rig.zoom = z; localStorage.setItem('camZoom', String(z)); },
     });
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
@@ -480,6 +485,39 @@ export class Game {
     return { dx: fx * fwd + rx * side, dy: fy * fwd + ry * side, ax: Math.cos(this.chaseA), ay: Math.sin(this.chaseA), fire };
   }
 
+  /**
+   * Схема «шутер от 3-го лица»: свайп по правой половине поворачивает камеру и бойца,
+   * джойстик слева — бег относительно камеры, кнопка огня — стрельба туда, куда смотрит камера
+   * (сервер слегка доводит прицел на врага рядом с перекрестием). Мышь: курсор у края — поворот, кнопка — огонь.
+   */
+  private readTps(dt: number, alive: boolean): { dx: number; dy: number; ax: number; ay: number; fire: boolean } {
+    const raw = this.input.read(null);
+    let turn = 0;
+    if (this.input.mouse.used) {
+      const mx = this.mouseNdc.x;
+      turn = Math.abs(mx) > 0.15 ? Math.sign(mx) * Math.min(1, (Math.abs(mx) - 0.15) / 0.6) : 0;
+    }
+    if (this.input.key('q') || this.input.key('й')) turn = -1;
+    if (this.input.key('e') || this.input.key('у')) turn = 1;
+    const swipe = this.input.takeLook() * this.lookSens;
+    if (alive) this.chaseA += swipe + turn * Math.abs(turn) * 3 * dt;
+    const a = this.chaseA;
+    const fx = Math.cos(a), fy = Math.sin(a), rx = -Math.sin(a), ry = Math.cos(a);
+    const fwd = -raw.dy, side = raw.dx;
+    return { dx: fx * fwd + rx * side, dy: fy * fwd + ry * side, ax: fx, ay: fy, fire: this.input.fireHeld || this.input.mouse.down };
+  }
+  /** чувствительность свайпа, радиан на пиксель (настройка) */
+  private lookSens = 0.0065;
+
+  /** Применить схему управления: в «шутере» камера всегда за спиной. */
+  private applyScheme(): void {
+    const tps = this.input.scheme === 'tps';
+    this.rig.mode = tps ? 'chase' : (localStorage.getItem('cam') === 'chase' ? 'chase' : 'top');
+    document.body.classList.toggle('scheme-tps', tps);
+    this.input.reset();
+    this.snapChase();
+  }
+
   /** При переключении камеры: поворот «за спиной» берём с текущего направления бойца. */
   private snapChase(): void {
     const me = this.state?.players.find((p) => p.id === this.myId);
@@ -531,7 +569,9 @@ export class Game {
           ? new THREE.Vector3(this.mouseNdc.x, 0, -this.mouseNdc.y).clampLength(0, 1)
           : new THREE.Vector3(Math.sin(me.facing), 0, Math.cos(me.facing));
       this.lastFocus.copy(me.pos);
-      this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3(), false, me.facing);
+      // в «шутере» камера идёт за свайпом сразу (без ожидания ответа сервера), иначе — за бойцом
+      const camFacing = this.input.scheme === 'tps' && meNet!.alive ? Math.PI / 2 - this.chaseA : me.facing;
+      this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3(), false, camFacing);
     } else if (this.map) {
       this.menuOrbit += rawDt * 0.05;
       const cx = this.map.w * PX / 2, cz = this.map.h * PX / 2;
@@ -553,9 +593,11 @@ export class Game {
           aim = this.lastMouseAim;
         }
       }
-      const s = this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive, me ? Math.PI / 2 - me.facing : this.chaseA) : this.input.read(aim);
-      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(2)},${s.ay.toFixed(2)},${s.fire}`;
-      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire }); }
+      const tps = this.input.scheme === 'tps';
+      const s = tps ? this.readTps(rawDt, !!meNet?.alive)
+        : this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive, me ? Math.PI / 2 - me.facing : this.chaseA) : this.input.read(aim);
+      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(3)},${s.ay.toFixed(3)},${s.fire},${tps}`;
+      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire, assist: tps }); }
     }
     this.ui.drawSticks(this.input, inGame);
     if (inGame && this.ui.coaching && this.input.sticks.move && this.input.sticks.aim) this.ui.coach(false);

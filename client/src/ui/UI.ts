@@ -33,6 +33,8 @@ export interface UIHandlers {
   leave(): void;
   camera(mode: 'top' | 'chase'): void;
   map(id: string): void;
+  scheme(s: 'classic' | 'tps'): void;
+  sens(v: number): void;
   zoom(z: number): void;
 }
 
@@ -126,6 +128,25 @@ export class UI {
       markCam(m); h.camera(m);
       this.toast(m === 'chase' ? 'Камера за спиной: правый палец влево-вправо — поворот' : 'Камера сверху');
     }));
+    // схема управления
+    const markScheme = (sc: string): void => {
+      document.querySelectorAll<HTMLElement>('[data-scheme]').forEach((b) => b.classList.toggle('on', b.dataset.scheme === sc));
+      document.querySelectorAll<HTMLElement>('.camRow, .camSeg').forEach((el) => el.classList.toggle('disabled', sc === 'tps'));
+    };
+    markScheme(localStorage.getItem('scheme') === 'tps' ? 'tps' : 'classic');
+    document.querySelector('.schemeSeg')!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-scheme]');
+      if (!b) return;
+      const sc = b.dataset.scheme as 'classic' | 'tps';
+      markScheme(sc); h.scheme(sc);
+      this.toast(sc === 'tps' ? 'Шутер: джойстик слева, свайп справа — обзор, кнопка — огонь' : 'Автоприцел: правый джойстик — куда смотреть, огонь сам');
+    });
+    const sens = $<HTMLInputElement>('sens');
+    sens.value = String(Math.round((Number(localStorage.getItem('lookSens')) || 0.0065) * 10000));
+    const showSens = (): void => { $('sensV').textContent = Math.round(Number(sens.value) / 65 * 100) + '%'; };
+    showSens();
+    sens.oninput = () => { showSens(); h.sens(Number(sens.value) / 10000); };
+
     const zoom = $<HTMLInputElement>('zoom');
     zoom.value = String(Math.round(Math.min(1.6, Math.max(0.8, Number(localStorage.getItem('camZoom')) || 1.15)) * 100));
     const showZoom = (): void => { $('zoomV').textContent = zoom.value + '%'; };
@@ -205,10 +226,12 @@ export class UI {
     const c = $('coach');
     if (on && localStorage.getItem('tutorialDone')) return;
     c.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
-    const chase = localStorage.getItem('cam') === 'chase';
-    c.querySelector('.zone.move span')!.textContent = chase ? 'Левый палец: вверх — вперёд, в стороны — шаг вбок' : 'Левый палец — в любом месте левой половины';
-    c.querySelector('.zone.aim b')!.textContent = chase ? 'Поворот обзора' : 'Направление обзора';
-    c.querySelector('.zone.aim span')!.textContent = chase ? 'Правый палец влево-вправо — поворот. Стреляет боец сам, когда видит врага'
+    const tps = localStorage.getItem('scheme') === 'tps';
+    const chase = tps || localStorage.getItem('cam') === 'chase';
+    c.querySelector('.zone.move span')!.textContent = tps ? 'Джойстик в левом углу: вверх — вперёд, в стороны — шаг вбок' : chase ? 'Левый палец: вверх — вперёд, в стороны — шаг вбок' : 'Левый палец — в любом месте левой половины';
+    c.querySelector('.zone.aim b')!.textContent = tps ? 'Обзор и огонь' : chase ? 'Поворот обзора' : 'Направление обзора';
+    c.querySelector('.zone.aim span')!.textContent = tps ? 'Веди пальцем по правой половине — камера поворачивается. Кнопка с пулей — огонь, её тоже можно тянуть'
+      : chase ? 'Правый палец влево-вправо — поворот. Стреляет боец сам, когда видит врага'
       : 'Правый палец — куда смотреть. Боец сам наводится и стреляет, когда враг в поле зрения';
     c.querySelector('.zone.pc span')!.innerHTML = chase
       ? '<kbd>W</kbd><kbd>S</kbd> — вперёд/назад · <kbd>A</kbd><kbd>D</kbd> — вбок · мышь влево-вправо или <kbd>Q</kbd><kbd>E</kbd> — поворот · кнопка мыши — огонь'
@@ -498,6 +521,36 @@ export class UI {
       g.fillStyle = fire ? 'rgba(229,72,59,.85)' : color;
       g.beginPath(); g.arc(s.sx + dx, s.sy + dy, 24, 0, Math.PI * 2); g.fill();
     };
+    if (input.scheme === 'tps') {
+      // схема «шутер»: джойстик закреплён в углу, кнопки огня видны всегда
+      const L = input.layout();
+      if (!input.sticks.move) {
+        g.lineWidth = 2; g.fillStyle = 'rgba(20,20,35,.22)'; g.strokeStyle = 'rgba(255,255,255,.28)';
+        g.beginPath(); g.arc(L.base.x, L.base.y, STICK_R, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(L.base.x, L.base.y, 22, 0, Math.PI * 2); g.fill();
+      }
+      draw(input.sticks.move, 'rgba(255,255,255,.75)', false);
+      const btn = (b: { x: number; y: number; r: number }): void => {
+        const on = input.fireHeld;
+        g.fillStyle = on ? 'rgba(229,72,59,.75)' : 'rgba(20,20,35,.35)';
+        g.strokeStyle = on ? 'rgba(255,200,180,.95)' : 'rgba(255,255,255,.55)'; g.lineWidth = 2.5;
+        g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2); g.fill(); g.stroke();
+        // значок пули
+        const s = b.r / 46;
+        g.fillStyle = on ? '#fff' : 'rgba(255,255,255,.85)';
+        g.beginPath(); g.moveTo(b.x, b.y - 20 * s); g.quadraticCurveTo(b.x + 8 * s, b.y - 10 * s, b.x + 7 * s, b.y + 2 * s);
+        g.lineTo(b.x + 7 * s, b.y + 16 * s); g.lineTo(b.x - 7 * s, b.y + 16 * s); g.lineTo(b.x - 7 * s, b.y + 2 * s);
+        g.quadraticCurveTo(b.x - 8 * s, b.y - 10 * s, b.x, b.y - 20 * s); g.fill();
+      };
+      btn(L.fireR); btn(L.fireL);
+      // перекрестие в центре экрана: туда летят пули
+      const cx = innerWidth / 2, cy = innerHeight * 0.42;
+      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2;
+      g.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + dx * 6, cy + dy * 6); g.lineTo(cx + dx * 14, cy + dy * 14); }
+      g.stroke();
+      return;
+    }
     draw(input.sticks.move, 'rgba(255,255,255,.7)', false);
     draw(input.sticks.aim, 'rgba(242,163,58,.85)', false);
   }

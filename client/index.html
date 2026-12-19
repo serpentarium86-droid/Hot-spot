@@ -54,6 +54,10 @@
           <button class="map-arrow r" id="mapNextBtn" data-sfx aria-label="Следующая карта">›</button>
         </div>
         <div class="row cam">
+          <span>Управление</span>
+          <div class="seg mini schemeSeg"><button data-scheme="classic" data-sfx>Авто</button><button data-scheme="tps" data-sfx>Шутер</button></div>
+        </div>
+        <div class="row cam camRow">
           <span>Камера</span>
           <div class="seg mini camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной</button></div>
         </div>
@@ -85,6 +89,7 @@
       <label class="field"><span>Камера</span>
         <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной (поворачивается с бойцом)</button></div>
       </label>
+      <label class="field"><span>Чувствительность свайпа (Шутер) <b id="sensV"></b></span><input type="range" id="sens" min="30" max="140" step="5" /></label>
       <label class="field"><span>Отдаление камеры <b id="zoomV"></b></span><input type="range" id="zoom" min="80" max="160" step="5" /></label>
       <label class="field"><span>Громкость <b id="volV"></b></span><input type="range" id="vol" min="0" max="100" /></label>
       <label class="field"><span>Атмосфера <b id="ambV"></b></span><input type="range" id="amb" min="0" max="100" /></label>

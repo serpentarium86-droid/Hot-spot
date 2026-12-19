@@ -531,3 +531,13 @@ body.lowfx #menu.show .play { animation: none; }
 #hud.show .hud-bottom { animation-name: hudBottomEdge; }
 @keyframes hudBottomEdge { from { opacity: 0; transform: translateY(24px); } }
 @media (max-height: 460px) and (orientation: landscape) { .hp-bar { width: 110px; } .hp, .weapon { padding: 4px 10px; } }
+
+/* схема «Шутер»: переключатель камеры недоступен (камера всегда за спиной),
+   здоровье и оружие — наверху, чтобы не мешать джойстику и кнопкам огня */
+.camRow.disabled { opacity: .4; pointer-events: none; }
+.camSeg.disabled { opacity: .4; pointer-events: none; }
+body.scheme-tps .hud-bottom { top: calc(max(10px, env(safe-area-inset-top)) + 62px); bottom: auto; left: 50%; right: auto; transform: translateX(-50%); justify-content: center; }
+body.scheme-tps #hud.show .hud-bottom { animation-name: hudTop; }
+/* в схеме «Шутер» строка камеры не нужна; на низких горизонтальных экранах прячем статистику, чтобы «В бой» влезала */
+.camRow.disabled { display: none; }
+@media (max-height: 460px) and (orientation: landscape) { .panel.left .stats { display: none; } }
