@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 
+export type CameraMode = 'top' | 'chase';
+
 /**
- * Камера сверху под углом (как в Hades): следует за игроком с упреждением в сторону прицела.
+ * Камера боя. Два режима:
+ *  - «Сверху» (top): вид сверху под углом, следует за игроком с упреждением в сторону взгляда;
+ *  - «За спиной» (chase): камера сзади-сверху, поворачивается вместе с бойцом, вперёд видно дальше.
+ * zoom — множитель расстояния (настройка «Отдаление камеры»).
  * Тряска по модели «trauma» (сила = trauma², плавный шум), отдельный удар-«толчок» при выстреле.
  */
 export class CameraRig {
@@ -10,11 +15,15 @@ export class CameraRig {
   private trauma = 0;
   private kick = new THREE.Vector3();
   private t = 0;
-  height = 15;
-  back = 8;
+  private portrait = false;
+  /** сглаженный поворот камеры в режиме «за спиной», радианы (как facing у персонажа) */
+  private yaw = 0;
+  mode: CameraMode = 'top';
+  zoom = 1;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(40, aspect, 0.5, 900);
+    this.setAspect(aspect);
   }
 
   /** Сильнее тряска = ближе к 1. Складывается, но ограничена. */
@@ -24,23 +33,58 @@ export class CameraRig {
 
   setAspect(a: number): void {
     this.camera.aspect = a;
-    // в портретной ориентации камера выше, чтобы видеть больше по ширине
-    this.height = a < 1 ? 22 : 15; this.back = a < 1 ? 10 : 8;
+    this.portrait = a < 1;
     this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number, target: THREE.Vector3, lookAhead: THREE.Vector3, snap = false): void {
+  /** Сразу поставить поворот камеры (при входе в бой и после возрождения). */
+  snapYaw(facing: number): void { this.yaw = facing; }
+
+  /**
+   * @param target   позиция игрока
+   * @param lookAhead куда сместить взгляд (единичный вектор или ноль)
+   * @param facing   поворот бойца — нужен режиму «за спиной»
+   */
+  update(dt: number, target: THREE.Vector3, lookAhead: THREE.Vector3, snap = false, facing: number | null = null): void {
     this.t += dt;
-    const want = target.clone().addScaledVector(lookAhead, 2.2);
-    if (snap) this.focus.copy(want); else this.focus.lerp(want, 1 - Math.pow(0.004, dt));
+    const chase = this.mode === 'chase' && facing !== null;
+    const z = this.zoom;
+    let height: number, back: number;
+    const want = target.clone();
+    if (chase) {
+      let d = facing! - this.yaw;
+      while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      this.yaw += snap ? d : d * (1 - Math.pow(0.002, dt));
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      want.x += fx * 5 * z; want.z += fz * 5 * z;   // смотрим вперёд, а не на макушку
+      height = (this.portrait ? 15 : 11) * z;
+      back = (this.portrait ? 12 : 10) * z;
+      if (snap) this.focus.copy(want); else this.focus.lerp(want, 1 - Math.pow(0.0005, dt));
+      this.applyShake(dt);
+      const off = this.shakeOffset();
+      this.camera.position.set(this.focus.x - fx * (back + 5 * z), height, this.focus.z - fz * (back + 5 * z)).add(off);
+      this.camera.lookAt(this.focus.x + off.x * 0.5, 0, this.focus.z + off.z * 0.5);
+    } else {
+      want.addScaledVector(lookAhead, 2.6 * z);
+      height = (this.portrait ? 27 : 19) * z;
+      back = (this.portrait ? 12 : 10) * z;
+      if (snap) this.focus.copy(want); else this.focus.lerp(want, 1 - Math.pow(0.004, dt));
+      this.applyShake(dt);
+      const off = this.shakeOffset();
+      this.camera.position.set(this.focus.x, height, this.focus.z + back).add(off);
+      this.camera.lookAt(this.focus.x + off.x * 0.5, 0, this.focus.z + off.z * 0.5);
+    }
+    this.camera.rotateZ(this.noise(4) * this.trauma * this.trauma * 0.03);
+  }
+
+  private applyShake(dt: number): void {
     this.kick.multiplyScalar(Math.pow(0.0001, dt));
     this.trauma = Math.max(0, this.trauma - dt * 1.6);
+  }
+  private noise(k: number): number { return Math.sin(this.t * 37 + k) * 0.6 + Math.sin(this.t * 61 + k * 2) * 0.4; }
+  private shakeOffset(): THREE.Vector3 {
     const s = this.trauma * this.trauma;
-    const n = (k: number): number => Math.sin(this.t * 37 + k) * 0.6 + Math.sin(this.t * 61 + k * 2) * 0.4;
-    const off = new THREE.Vector3(n(1) * s * 0.6, n(2) * s * 0.3, n(3) * s * 0.6).add(this.kick);
-    this.camera.position.set(this.focus.x, this.height, this.focus.z + this.back).add(off);
-    this.camera.lookAt(this.focus.x + off.x * 0.5, 0, this.focus.z + off.z * 0.5);
-    this.camera.rotateZ(n(4) * s * 0.03);
+    return new THREE.Vector3(this.noise(1) * s * 0.6, this.noise(2) * s * 0.3, this.noise(3) * s * 0.6).add(this.kick);
   }
 
   get focusPoint(): THREE.Vector3 { return this.focus; }

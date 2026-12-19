@@ -9,8 +9,8 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-BJESQLu_.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-ezegvmBQ.css">
+  <script type="module" crossorigin src="./assets/index-B4PYHvvf.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C1g6MNox.css">
 </head>
 <body>
   <div id="view"></div>
@@ -43,11 +43,19 @@
     </header>
     <div class="menu-body">
       <aside class="panel left">
-        <label class="field"><span>Позывной</span><input id="name" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+        <div class="profile-row">
+          <div class="rank" id="rank" title="Звание растёт за убийства"><i id="rankIco"></i></div>
+          <label class="field"><span>Позывной · <em id="rankName">Новобранец</em></span><input id="name" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+        </div>
+        <div class="rank-bar" id="rankBar"><i id="rankFill"></i><small id="rankNext"></small></div>
         <div class="stats" id="stats"></div>
         <div class="map-card" id="mapCard">
           <div class="map-thumb"><canvas id="mapThumb" width="240" height="140"></canvas></div>
           <div class="map-info"><small>Карта</small><b id="mapName">—</b><span id="mapDesc"></span><em id="mapNext"></em></div>
+        </div>
+        <div class="row cam">
+          <span>Камера</span>
+          <div class="seg mini camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной</button></div>
         </div>
         <div class="row bots">
           <span>Боты</span>
@@ -58,6 +66,7 @@
       <main class="panel shop">
         <nav class="tabs" id="tabs"><i class="tab-ind" id="tabInd"></i><button class="tab on" data-tab="weapons" data-sfx>Оружие</button><button class="tab" data-tab="gear" data-sfx>Снаряжение</button><div class="kit" id="kit" title="С этим ты пойдёшь в бой"></div></nav>
         <div class="cards" id="shopCards"></div>
+        <div class="summary" id="summary" title="Характеристики бойца с текущим снаряжением"></div>
         <p class="hint">Покупка действует один матч. Нажми ещё раз, чтобы вернуть деньги. Оружие также выпадает из ящиков на карте.</p>
       </main>
     </div>
@@ -73,6 +82,10 @@
           <button data-q="auto" data-sfx>Авто</button><button data-q="low" data-sfx>Низкая</button><button data-q="medium" data-sfx>Средняя</button><button data-q="high" data-sfx>Высокая</button><button data-q="ultra" data-sfx>Ультра</button>
         </div>
       </label>
+      <label class="field"><span>Камера</span>
+        <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной (поворачивается с бойцом)</button></div>
+      </label>
+      <label class="field"><span>Отдаление камеры <b id="zoomV"></b></span><input type="range" id="zoom" min="80" max="160" step="5" /></label>
       <label class="field"><span>Громкость <b id="volV"></b></span><input type="range" id="vol" min="0" max="100" /></label>
       <label class="field"><span>Атмосфера <b id="ambV"></b></span><input type="range" id="amb" min="0" max="100" /></label>
       <button class="ghost" id="btnTutorial" data-sfx>Показать обучение ещё раз</button>

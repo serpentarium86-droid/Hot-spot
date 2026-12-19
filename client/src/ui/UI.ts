@@ -31,7 +31,15 @@ export interface UIHandlers {
   quality(q: QualityName | 'auto'): void;
   stats(on: boolean): void;
   leave(): void;
+  camera(mode: 'top' | 'chase'): void;
+  zoom(z: number): void;
 }
+
+/** Звания за убийства за всё время: [сколько нужно, название]. */
+const RANKS: [number, string][] = [
+  [0, 'Новобранец'], [5, 'Рядовой'], [15, 'Ефрейтор'], [30, 'Сержант'], [60, 'Старшина'],
+  [100, 'Лейтенант'], [170, 'Капитан'], [260, 'Майор'], [400, 'Полковник'], [600, 'Генерал'],
+];
 
 /**
  * Весь HTML-интерфейс: загрузка, меню и магазин, настройки, HUD, миникарта, итоги, джойстики.
@@ -107,6 +115,22 @@ export class UI {
     fps.checked = localStorage.getItem('stats') === '1';
     fps.onchange = () => { localStorage.setItem('stats', fps.checked ? '1' : '0'); h.stats(fps.checked); };
 
+    // камера: переключатель в меню и в настройках, отдаление — ползунком
+    const markCam = (m: string): void => document.querySelectorAll<HTMLElement>('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === m));
+    markCam(localStorage.getItem('cam') === 'chase' ? 'chase' : 'top');
+    document.querySelectorAll<HTMLElement>('.camSeg').forEach((seg) => seg.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cam]');
+      if (!b) return;
+      const m = b.dataset.cam as 'top' | 'chase';
+      markCam(m); h.camera(m);
+      this.toast(m === 'chase' ? 'Камера за спиной: правый палец влево-вправо — поворот' : 'Камера сверху');
+    }));
+    const zoom = $<HTMLInputElement>('zoom');
+    zoom.value = String(Math.round(Math.min(1.6, Math.max(0.8, Number(localStorage.getItem('camZoom')) || 1.15)) * 100));
+    const showZoom = (): void => { $('zoomV').textContent = zoom.value + '%'; };
+    showZoom();
+    zoom.oninput = () => { showZoom(); h.zoom(Number(zoom.value) / 100); };
+
     $('btnMenu').onclick = () => h.leave();
     $('coachOk').onclick = () => this.coach(false);
     $('btnTutorial').onclick = () => { localStorage.removeItem('tutorialDone'); this.openSettings(false); this.toast('Подсказки появятся в начале боя'); };
@@ -164,6 +188,13 @@ export class UI {
     const c = $('coach');
     if (on && localStorage.getItem('tutorialDone')) return;
     c.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
+    const chase = localStorage.getItem('cam') === 'chase';
+    c.querySelector('.zone.move span')!.textContent = chase ? 'Левый палец: вверх — вперёд, в стороны — шаг вбок' : 'Левый палец — в любом месте левой половины';
+    c.querySelector('.zone.aim b')!.textContent = chase ? 'Поворот и огонь' : 'Прицел и огонь';
+    c.querySelector('.zone.aim span')!.textContent = chase ? 'Правый палец: влево-вправо — поворот. Отведи дальше — стрельба' : 'Правый палец. Отведи дальше от центра — стрельба';
+    c.querySelector('.zone.pc span')!.innerHTML = chase
+      ? '<kbd>W</kbd><kbd>S</kbd> — вперёд/назад · <kbd>A</kbd><kbd>D</kbd> — вбок · мышь влево-вправо или <kbd>Q</kbd><kbd>E</kbd> — поворот · кнопка мыши — огонь'
+      : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — бег · мышь — прицел · кнопка мыши — огонь';
     c.classList.toggle('on', on);
     if (!on) localStorage.setItem('tutorialDone', '1');
   }
@@ -199,6 +230,7 @@ export class UI {
     tweenNumber($('hudMoney'), p.money, first ? 0 : 400);
     $('stats').innerHTML = [['Убийств', p.kills], ['Смертей', p.deaths], ['Матчей', p.matches], ['Побед', p.wins]]
       .map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+    this.renderRank(p.kills);
     const name = $<HTMLInputElement>('name');
     if (document.activeElement !== name) name.value = p.name;
     this.renderShop(false);
@@ -236,6 +268,54 @@ export class UI {
     if (map) this.drawMapThumb(map);
   }
 
+  /** Звание, значок с полосками и прогресс до следующего. */
+  private renderRank(kills: number): void {
+    let i = 0;
+    while (i + 1 < RANKS.length && kills >= RANKS[i + 1][0]) i++;
+    const [from, name] = RANKS[i];
+    const next = RANKS[i + 1];
+    const el = $('rankName');
+    if (el.textContent !== name && this.rankShown) { pop($('rank'), 1.25); this.toast(`Новое звание: ${name}!`); }
+    this.rankShown = true;
+    el.textContent = name;
+    // значок: шеврон-полоски по номеру звания (до 3), звёзды у офицеров
+    const stripes = Math.min(3, i), stars = Math.max(0, i - 4);
+    let svg = '<svg viewBox="0 0 40 40"><path d="M20 2l15 6v12c0 9-7 15-15 18C12 35 5 29 5 20V8z" fill="url(#hs-gold)" stroke="#2a2230" stroke-width="2"/>';
+    for (let k = 0; k < stripes; k++) svg += `<path d="M11 ${15 + k * 6}l9 5 9-5" stroke="#2a2230" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    for (let k = 0; k < stars; k++) {
+      const cx = 20 + (k - (stars - 1) / 2) * 7.5, cy = stars > 3 ? 14 : 18;
+      svg += `<path d="M${cx} ${cy - 4}l1.2 2.6 2.8.3-2.1 1.9.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.1-1.9 2.8-.3z" fill="#2a2230"/>`;
+    }
+    if (i === 0) svg += '<circle cx="20" cy="20" r="4" fill="#2a2230"/>';
+    $('rankIco').innerHTML = svg + '</svg>';
+    const k = next ? (kills - from) / (next[0] - from) : 1;
+    $<HTMLElement>('rankFill').style.width = `${Math.round(Math.min(1, k) * 100)}%`;
+    $('rankNext').textContent = next ? `${next[1]} через ${next[0] - kills} убийств` : 'Высшее звание';
+    $('rank').title = $('rankNext').textContent!;
+  }
+  private rankShown = false;
+
+  /** Сводка бойца с текущим снаряжением: здоровье, защита, скорость, точность, урон. */
+  private renderSummary(): void {
+    if (!this.loadout) return;
+    const w = CONFIG.WEAPONS[this.loadout.weapon], g = this.loadout.gear;
+    const hp = g.includes('medkit') ? 130 : CONFIG.BASE_HP;
+    const armor = g.includes('helmet') ? 25 : 0;
+    const speed = Math.round(w.speedMul * (g.includes('boots') ? 1.2 : 1) * 100);
+    const spread = w.spread * (g.includes('stabilizer') ? 0.5 : 1);
+    const acc = Math.round((1 - Math.min(1, spread / 0.3)) * 100);
+    const dps = Math.round((w.dmg * w.pellets) / w.delay);
+    const items: [string, string, number, boolean][] = [
+      ['Здоровье', String(hp), hp / 130, hp > CONFIG.BASE_HP],
+      ['Защита', armor ? `−${armor}%` : '0', armor / 25, armor > 0],
+      ['Скорость', `${speed}%`, speed / 120, speed > 100],
+      ['Точность', `${acc}%`, acc / 100, g.includes('stabilizer')],
+      ['Урон/с', String(dps), Math.min(1, dps / 200), false],
+    ];
+    $('summary').innerHTML = items.map(([l, v, k, up]) =>
+      `<div class="sum${up ? ' up' : ''}"><small>${l}</small><b>${v}</b><i style="--v:${Math.round(Math.min(1, k) * 100)}%"></i></div>`).join('');
+  }
+
   private renderShop(animate: boolean): void {
     if (!this.profile || !this.loadout) return;
     const money = this.profile.money;
@@ -247,6 +327,7 @@ export class UI {
       kit.innerHTML = `<span class="kw">${WEAPON_ICONS[this.loadout.weapon]}</span>` + this.loadout.gear.map((g) => `<span class="kg">${GEAR_ICONS[g]}</span>`).join('');
       pop(kit, 1.08);
     }
+    this.renderSummary();
     const box = $('shopCards');
     let html = '';
     if (this.tab === 'weapons') {

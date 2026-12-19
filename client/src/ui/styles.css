@@ -453,3 +453,45 @@ body.lowfx .card .icon-wrap svg { filter: none; }
 body.lowfx .card.owned .icon-wrap svg { animation: none; }
 @media (prefers-reduced-motion: reduce) { .card.owned .icon-wrap svg { animation: none; } }
 @media (orientation: landscape) and (max-height: 500px) { .card .icon-wrap { height: 38px; } .card .icon-wrap svg { height: 34px; } }
+
+/* ===== Меню v11: звание, камера, сводка бойца ===== */
+.profile-row { display: flex; gap: 10px; align-items: flex-end; }
+.profile-row .field { flex: 1; min-width: 0; }
+.field em { font-style: normal; color: var(--gold); letter-spacing: .04em; }
+.rank { flex: 0 0 auto; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, rgba(255,200,69,.28), rgba(0,0,0,.25) 70%); border: 1px solid rgba(255,200,69,.35); }
+.rank i, .rank svg { width: 36px; height: 36px; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+.rank-bar { position: relative; height: 16px; border-radius: 99px; background: rgba(0,0,0,.3); overflow: hidden; border: 1px solid var(--line); }
+.rank-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--accent), var(--gold)); border-radius: inherit; transition: width .8s var(--ease); }
+.rank-bar small { position: relative; display: block; text-align: center; font-size: 10px; line-height: 16px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.row.cam { display: flex; align-items: center; gap: 10px; }
+.row.cam > span { flex: 0 0 auto; font-size: 13px; opacity: .8; min-width: 54px; }
+.seg.mini { flex: 1; flex-wrap: nowrap; }
+.seg.mini button { padding: 6px 4px; font-size: 12px; white-space: nowrap; }
+.summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+.sum { background: rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sum small { font-size: 10px; opacity: .65; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum b { font: 400 16px 'Russo One'; }
+.sum i { height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); position: relative; overflow: hidden; }
+.sum i::after { content: ''; position: absolute; inset: 0; width: var(--v); background: var(--accent); border-radius: inherit; transition: width .5s var(--ease); }
+.sum.up { border-color: rgba(120,220,120,.45); }
+.sum.up b { color: #9be38f; }
+.sum.up i::after { background: #79d36b; }
+/* «В бой» мягко пульсирует, чтобы главное действие считывалось сразу */
+#menu.show .play { animation: playGlow 2.4s ease-in-out infinite; }
+@keyframes playGlow { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12) drop-shadow(0 0 14px rgba(242,163,58,.55)); } }
+body.lowfx #menu.show .play { animation: none; }
+@media (prefers-reduced-motion: reduce) { #menu.show .play { animation: none; } }
+@media (max-height: 460px) and (orientation: landscape) {
+  .cards { flex: 0 1 auto; align-items: flex-start; }
+  .summary { margin-top: 6px; gap: 4px; }
+  .sum { padding: 4px 6px; } .sum b { font-size: 13px; } .sum small { font-size: 9px; }
+  .rank { width: 38px; height: 38px; } .rank i, .rank svg { width: 30px; height: 30px; }
+  .rank-bar { height: 14px; } .rank-bar small { line-height: 14px; font-size: 9px; }
+  .seg.mini button { min-height: 34px; padding: 4px; }
+}
+@media (max-height: 460px) and (orientation: landscape) { .rank-bar { display: none; } }
+@media (orientation: portrait) { .summary { grid-template-columns: repeat(3, 1fr); } }
+.rank-bar, .profile-row, .row.cam, .summary { flex-shrink: 0; }
+.panel.shop .cards { flex: 0 1 auto; }
+.panel.shop .hint { margin-top: auto; padding-top: 8px; }
