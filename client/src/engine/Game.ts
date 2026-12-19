@@ -22,6 +22,7 @@ import { audio } from '../audio/Audio';
 import { UI } from '../ui/UI';
 
 const tmpV = new THREE.Vector3();
+const tmpNdc = new THREE.Vector2();
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Ящик с оружием: деревянный ящик, энергетический луч и вращающееся над ним оружие. */
@@ -79,6 +80,7 @@ export class Game {
   private chaseA = 0;
   /** последнее направление прицела мышью — когда курсор над самим бойцом, держим его */
   private lastMouseAim: { x: number; y: number } | null = null;
+  private lastTouchAim: { x: number; y: number } | null = null;
   private streak = 0;
   private lastKillAt = 0;
   private resultsShown = false;
@@ -110,6 +112,7 @@ export class Game {
     patchFowTree(this.coins);
 
     this.input = new Input(this.renderer.domElement);
+    this.input.aimMode = localStorage.getItem('aim') === 'stick' ? 'stick' : 'point';
     this.renderer.domElement.addEventListener('pointermove', (e) => {
       this.mouseNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     });
@@ -123,6 +126,7 @@ export class Game {
       stats: (on) => this.toggleStats(on),
       leave: () => this.ui.show('menu'),
       camera: (m) => { this.rig.mode = m; localStorage.setItem('cam', m); this.snapChase(); },
+      aim: (m) => { this.input.aimMode = m; localStorage.setItem('aim', m); },
       zoom: (z) => { this.rig.zoom = z; localStorage.setItem('camZoom', String(z)); },
     });
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
@@ -522,9 +526,12 @@ export class Game {
       // Упреждение к прицелу. С мышью — по положению курсора на экране, а не по повороту бойца:
       // иначе камера сдвигается → точка под курсором смещается → боец поворачивается → камера снова сдвигается,
       // и персонаж начинает сам крутиться («юла»).
-      const look = this.input.mouse.used && this.rig.mode === 'top'
-        ? new THREE.Vector3(this.mouseNdc.x, 0, -this.mouseNdc.y).clampLength(0, 1)
-        : new THREE.Vector3(Math.sin(me.facing), 0, Math.cos(me.facing));
+      const finger = this.input.aimMode === 'point' ? this.input.sticks.aim : null;
+      const look = finger && this.rig.mode === 'top'
+        ? new THREE.Vector3((finger.x / innerWidth) * 2 - 1, 0, (finger.y / innerHeight) * 2 - 1).clampLength(0, 1).multiplyScalar(0.6)
+        : this.input.mouse.used && this.rig.mode === 'top'
+          ? new THREE.Vector3(this.mouseNdc.x, 0, -this.mouseNdc.y).clampLength(0, 1)
+          : new THREE.Vector3(Math.sin(me.facing), 0, Math.cos(me.facing));
       this.lastFocus.copy(me.pos);
       const chaseFacing = Math.PI / 2 - this.chaseA;
       this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3(), false, meNet!.alive ? chaseFacing : me.facing);
@@ -549,7 +556,19 @@ export class Game {
           aim = this.lastMouseAim;
         }
       }
-      const s = this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive) : this.input.read(aim);
+      // прицел пальцем: точка под пальцем на экране → луч из камеры → точка на земле → вектор от бойца
+      let touchAim: { x: number; y: number } | null = null;
+      const f = this.input.sticks.aim;
+      if (me && f && this.input.aimMode === 'point' && this.rig.mode === 'top') {
+        this.ray.setFromCamera(tmpNdc.set((f.x / innerWidth) * 2 - 1, -(f.y / innerHeight) * 2 + 1), this.rig.camera);
+        const hit = this.ray.ray.intersectPlane(this.aimPlane, tmpV);
+        if (hit) {
+          const ax = hit.x - me.pos.x, ay = hit.z - me.pos.z;
+          if (Math.hypot(ax, ay) > 1.2) this.lastTouchAim = { x: ax, y: ay };
+          touchAim = this.lastTouchAim;
+        }
+      } else this.lastTouchAim = null;
+      const s = this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive) : this.input.read(aim, touchAim);
       const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(2)},${s.ay.toFixed(2)},${s.fire}`;
       if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire }); }
     }

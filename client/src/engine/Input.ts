@@ -17,6 +17,12 @@ export class Input {
   /** время последнего касания: некоторые телефоны после тапа шлют «мышиные» события, их игнорируем */
   private lastTouch = -1e9;
   enabled = false;
+  /**
+   * Как целится правый палец:
+   *  'point' — оружие смотрит в точку под пальцем (по умолчанию), палец на экране = огонь;
+   *  'stick' — виртуальный джойстик: направление от места первого касания.
+   */
+  aimMode: 'point' | 'stick' = 'point';
 
   constructor(private el: HTMLElement) {
     addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
@@ -26,7 +32,9 @@ export class Input {
       if (e.pointerType !== 'mouse') { this.lastTouch = performance.now(); this.mouse.used = false; this.mouse.down = false; }
       if (!this.enabled) return;
       if (e.pointerType === 'mouse') { if (this.isRealMouse()) { this.mouse.down = true; this.mouse.used = true; } return; }
-      const side = e.clientX < innerWidth / 2 ? 'move' : 'aim';
+      // левая половина — бег; правая — прицел. В режиме «точка» второй палец целится в любом месте экрана.
+      let side: 'move' | 'aim' = e.clientX < innerWidth / 2 ? 'move' : 'aim';
+      if (side === 'move' && this.sticks.move && this.aimMode === 'point') side = 'aim';
       if (!this.sticks[side]) this.sticks[side] = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
     });
     addEventListener('pointermove', (e) => {
@@ -56,7 +64,7 @@ export class Input {
   static stickVec(s: Stick | null): { x: number; y: number; len: number } {
     if (!s) return { x: 0, y: 0, len: 0 };
     const dx = s.x - s.sx, dy = s.y - s.sy, d = Math.hypot(dx, dy);
-    if (d < 8) return { x: 0, y: 0, len: 0 };
+    if (d < 12) return { x: 0, y: 0, len: 0 };   // мёртвая зона: дрожание пальца не крутит прицел
     const k = Math.min(d, STICK_R) / d;
     return { x: (dx * k) / STICK_R, y: (dy * k) / STICK_R, len: Math.min(d, STICK_R) / STICK_R };
   }
@@ -65,7 +73,7 @@ export class Input {
    * Текущее состояние ввода.
    * @param mouseAim направление от игрока к курсору в координатах карты (считает игра через raycast)
    */
-  read(mouseAim: { x: number; y: number } | null): InputState {
+  read(mouseAim: { x: number; y: number } | null, touchAim: { x: number; y: number } | null = null): InputState {
     let dx = 0, dy = 0, ax = 0, ay = 0, fire = false;
     const k = this.keys;
     if (k.has('arrowleft') || k.has('a') || k.has('ф')) dx -= 1;
@@ -75,10 +83,13 @@ export class Input {
     const mv = Input.stickVec(this.sticks.move);
     if (mv.len > 0) { dx = mv.x; dy = mv.y; }
     const am = Input.stickVec(this.sticks.aim);
-    if (am.len > 0) { ax = am.x; ay = am.y; fire = am.len > FIRE_THRESHOLD; }
+    if (this.aimMode === 'point' && this.sticks.aim) {
+      // точка под пальцем (направление в мире считает игра); пока палец на экране — стреляем
+      if (touchAim) { ax = touchAim.x; ay = touchAim.y; fire = true; }
+    } else if (am.len > 0) { ax = am.x; ay = am.y; fire = am.len > FIRE_THRESHOLD; }
     else if (this.mouse.used && mouseAim) { ax = mouseAim.x; ay = mouseAim.y; fire = this.mouse.down; }
     return { dx, dy, ax, ay, fire, aiming: Math.hypot(ax, ay) > 0.05 };
   }
 
-  get firing(): boolean { return Input.stickVec(this.sticks.aim).len > FIRE_THRESHOLD; }
+  get firing(): boolean { return this.aimMode === 'point' ? !!this.sticks.aim : Input.stickVec(this.sticks.aim).len > FIRE_THRESHOLD; }
 }

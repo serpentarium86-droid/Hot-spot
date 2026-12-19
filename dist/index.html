@@ -9,8 +9,8 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-B4PYHvvf.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C1g6MNox.css">
+  <script type="module" crossorigin src="./assets/index-C34ol_i4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DgqmjhwE.css">
 </head>
 <body>
   <div id="view"></div>
@@ -84,6 +84,9 @@
       </label>
       <label class="field"><span>Камера</span>
         <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной (поворачивается с бойцом)</button></div>
+      </label>
+      <label class="field"><span>Прицел пальцем</span>
+        <div class="seg" id="aimSeg"><button data-aim="point" data-sfx>В точку касания</button><button data-aim="stick" data-sfx>Джойстик</button></div>
       </label>
       <label class="field"><span>Отдаление камеры <b id="zoomV"></b></span><input type="range" id="zoom" min="80" max="160" step="5" /></label>
       <label class="field"><span>Громкость <b id="volV"></b></span><input type="range" id="vol" min="0" max="100" /></label>

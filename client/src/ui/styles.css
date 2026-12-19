@@ -495,3 +495,14 @@ body.lowfx #menu.show .play { animation: none; }
 .rank-bar, .profile-row, .row.cam, .summary { flex-shrink: 0; }
 .panel.shop .cards { flex: 0 1 auto; }
 .panel.shop .hint { margin-top: auto; padding-top: 8px; }
+/* вертикальный телефон: меню — одна колонка, листается целиком, ничего не сжимается и не обрезается */
+.play { flex-shrink: 0; }
+@media (orientation: portrait) {
+  .menu-body { grid-template-columns: 1fr; grid-auto-rows: max-content; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom); }
+  .menu-body > .panel { overflow: visible; }
+  .panel.left .play { margin-top: 4px; min-height: 64px; }
+  .panel.shop .cards { display: grid; grid-template-columns: repeat(2, 1fr); overflow: visible; flex: none; mask-image: none; }
+  .panel.shop .card { flex: none; }
+  .panel.shop .hint { margin-top: 8px; }
+  .tabs .kit { display: none; }
+}
