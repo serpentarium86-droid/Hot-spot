@@ -29,6 +29,7 @@ const ROOMS: Record<string, { decay: number; wet: number; damp: number }> = {
   oasis: { decay: 0.7, wet: 0.12, damp: 5000 },
   zavod: { decay: 2.4, wet: 0.35, damp: 2200 },
   ballast: { decay: 0.9, wet: 0.15, damp: 4500 },
+  ballast2: { decay: 1.0, wet: 0.18, damp: 4000 },
 };
 
 export class GameAudio {
