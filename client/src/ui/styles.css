@@ -656,3 +656,4 @@ body.menu-tps .camSeg [data-cam="top"] { display: none; }
 .server-row input:focus { border-color: var(--accent); }
 .server-row .primary.small { padding: 8px 12px; font-size: 13px; white-space: nowrap; min-height: 44px; }
 .server-field .hint { text-transform: none; letter-spacing: 0; }
+[hidden] { display: none !important; }

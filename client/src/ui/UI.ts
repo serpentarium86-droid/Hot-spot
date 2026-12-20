@@ -2,7 +2,7 @@ import type { GearId, MatchInfo, MapDef, NetPlayer, NetState, Profile, Loadout, 
 import { QUALITY, type QualityName } from '../engine/Quality';
 import { STICK_R, type Input } from '../engine/Input';
 import { audio } from '../audio/Audio';
-import { getServer, isNative, setServer } from '../engine/ServerUrl';
+import { getServer, isNative, isOffline, setNetMode, setServer } from '../engine/ServerUrl';
 import { GEAR_ICONS, WEAPON_ICONS, loadIconOverrides } from './icons';
 import { countTo, DUR, EASE, flyCoins, floatText, installRipples, pop, reduced, shake, sparkle } from './motion';
 
@@ -104,10 +104,20 @@ export class UI {
     $('btnSettings').onclick = () => this.openSettings(true);
     $('btnCloseSettings').onclick = () => this.openSettings(false);
     $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) this.openSettings(false); });
-    // приложение (APK): поле адреса сервера, 2D-версии внутри нет
-    if (isNative()) {
+    // одиночная игра (ядро на телефоне) или по сети
+    const offline = isOffline();
+    for (const b of $('netSeg').querySelectorAll<HTMLElement>('[data-net]')) b.classList.toggle('on', (b.dataset.net === 'offline') === offline);
+    $('netSeg').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-net]');
+      if (!b || (b.dataset.net === 'offline') === offline) return;
+      setNetMode(b.dataset.net as 'offline' | 'online');
+      const u = new URL(location.href); u.searchParams.delete('offline'); u.searchParams.delete('server');
+      location.replace(u.toString());
+    });
+    // приложение (APK): поле адреса сервера (для игры по сети), 2D-версии внутри нет
+    if (isNative()) $('classicHint').hidden = true;
+    if (isNative() && !offline) {
       $('serverField').hidden = false;
-      $('classicHint').hidden = true;
       const inp = $('serverInput') as HTMLInputElement;
       inp.value = getServer().replace(/^https:\/\//, '');
       $('btnServer').onclick = () => { setServer(inp.value); location.reload(); };

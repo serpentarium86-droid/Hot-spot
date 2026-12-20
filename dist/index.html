@@ -10,8 +10,10 @@
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
   <script src="/shared/mapgen.js"></script>
-  <script type="module" crossorigin src="./assets/index-BJ5cLQtt.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CJNAwqoI.css">
+  <!-- ядро игры: в одиночной игре (APK без интернета) мир и боты считаются прямо на телефоне -->
+  <script src="/shared/game-core.js"></script>
+  <script type="module" crossorigin src="./assets/index-D8QUY2tn.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BhB7d5mS.css">
 </head>
 <body>
   <div id="view"></div>
@@ -103,6 +105,9 @@
   <section id="settings" class="modal">
     <div class="sheet">
       <h2>Настройки</h2>
+      <label class="field"><span>Где играть</span>
+        <div class="seg" id="netSeg"><button data-net="offline" data-sfx>Одиночная (без интернета)</button><button data-net="online" data-sfx>По сети</button></div>
+      </label>
       <div class="field server-field" id="serverField" hidden><span>Адрес сервера</span>
         <div class="server-row"><input type="url" id="serverInput" placeholder="hot-spot.onrender.com" autocomplete="off" autocapitalize="off" spellcheck="false" /><button class="primary small" id="btnServer" data-sfx>Подключиться</button></div>
         <small class="hint">Сюда — ссылка на сервер игры (Render или туннель друга).</small>

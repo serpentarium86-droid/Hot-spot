@@ -32,7 +32,23 @@ export function setServer(url: string): void {
   if (s) localStorage.setItem('server', s); else localStorage.removeItem('server');
 }
 
+/**
+ * Одиночная игра (без сервера и интернета): ядро игры работает прямо в приложении.
+ * В APK — по умолчанию; в браузере — если открыть с ?offline или выбрать в настройках.
+ */
+export function isOffline(): boolean {
+  const q = new URLSearchParams(location.search);
+  if (q.has('offline')) return true;
+  if (q.get('server')) return false;
+  const m = localStorage.getItem('netMode');
+  if (m === 'offline') return true;
+  if (m === 'online') return false;
+  return isNative();
+}
+
+export function setNetMode(m: 'offline' | 'online'): void { localStorage.setItem('netMode', m); }
+
 /** Префикс для файлов, которые раздаёт сервер (свои иконки и т.п.). */
 export function serverAsset(path: string): string {
-  return isNative() ? `${getServer()}/${path}` : path;
+  return isNative() && !isOffline() ? `${getServer()}/${path}` : path;
 }

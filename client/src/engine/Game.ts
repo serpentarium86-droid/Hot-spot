@@ -187,7 +187,7 @@ export class Game {
     this.ui.setLoading(1, 'Готово');
     this.ui.show('menu');
     // в приложении без сервера сразу открываем настройки с полем адреса
-    if (!ok && isNative()) this.ui.openSettings(true);
+    if (!ok && isNative() && !this.net.offline) this.ui.openSettings(true);
   }
 
   // ===== Сетевые события =====

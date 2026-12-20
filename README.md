@@ -103,8 +103,9 @@ APK собирается сам на серверах GitHub (файл `.github/
 Готовый файл: страница репозитория → **Releases** → «APK (последняя сборка)» → `HotSpot.apk`.
 Также вручную: **Actions** → «Сборка APK» → **Run workflow**.
 
-Приложение содержит саму игру, а играть подключается к серверу. Адрес сервера вводится в
-**Настройках** приложения (Render или туннель). Чтобы адрес был вшит сразу: Settings → Secrets and
+Приложение — самостоятельная игра: по умолчанию «Одиночная (без интернета)», мир и боты считаются
+прямо на телефоне (`shared/game-core.js` — то же ядро, что у сервера). Для игры по сети в **Настройках**
+выбери «По сети» и введи адрес сервера (Render или туннель). Чтобы адрес был вшит сразу: Settings → Secrets and
 variables → Actions → Variables → `GAME_SERVER` = `https://твой-сервер.onrender.com`.
 
 Файлы: `capacitor.config.json`, `apk/prepare.js`, `apk/patch-android.js`, `apk/icon/`, `apk/debug.keystore`
