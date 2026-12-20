@@ -9,8 +9,8 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-lBR7J5IG.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B9JPBx08.css">
+  <script type="module" crossorigin src="./assets/index-DGYjfgpY.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-M_U_wQO8.css">
 </head>
 <body>
   <div id="view"></div>
@@ -61,11 +61,11 @@
         </div>
         <div class="row cam camRow">
           <span>Камера</span>
-          <div class="seg mini camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной</button></div>
+          <div class="seg mini camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>Сзади</button><button data-cam="fps" data-sfx title="Вид от первого лица">1-е лицо</button></div>
         </div>
         <div class="row cam">
           <span>Режим</span>
-          <div class="seg mini modeSeg"><button data-mode="dm" data-sfx>Все на всех</button><button data-mode="team" data-sfx>Команды</button></div>
+          <div class="seg mini modeSeg"><button data-mode="dm" data-sfx title="Все на всех">Все</button><button data-mode="team" data-sfx>Команды</button><button data-mode="bomb" data-sfx title="Закладка бомбы, раунды">Бомба</button></div>
         </div>
         <div class="row bots">
           <span>Боты</span>
@@ -93,7 +93,7 @@
         </div>
       </label>
       <label class="field"><span>Камера</span>
-        <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной (поворачивается с бойцом)</button></div>
+        <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной</button><button data-cam="fps" data-sfx>От первого лица</button></div>
       </label>
       <label class="field"><span>Чувствительность свайпа (Шутер) <b id="sensV"></b></span><input type="range" id="sens" min="30" max="140" step="5" /></label>
       <label class="field"><span>Отдаление камеры <b id="zoomV"></b></span><input type="range" id="zoom" min="80" max="160" step="5" /></label>
@@ -113,6 +113,7 @@
       <div class="timer" id="timer">5:00</div>
       <div class="sub" id="hudMap"></div>
       <div class="team-score" id="teamScore" hidden><b class="t" id="tsT">0</b><span>:</span><b class="ct" id="tsCT">0</b></div>
+      <div class="bomb-chip" id="bombChip" hidden></div>
     </div>
     <div class="hud-right">
       <div class="chip money"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffc845"/></svg><b id="hudMoney">0</b></div>
@@ -125,10 +126,11 @@
       <div class="weapon"><span id="weaponIcon"></span><b id="weaponName"></b></div>
     </div>
     <div class="hitmark" id="hitmark"></div>
+    <button class="act-btn" id="actBtn" hidden><i id="actFill"></i><span id="actText">Заложить</span><small>держи · F</small></button>
     <div class="respawn" id="respawn">
       <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="prog" id="respawnProg" cx="50" cy="50" r="44"/></svg>
       <b id="respawnN">3</b>
-      <small>ВЫ ПОГИБЛИ</small>
+      <small id="respawnTxt">ВЫ ПОГИБЛИ</small>
     </div>
     <div class="banner" id="banner"><i class="line l"></i><div><b id="bannerTitle"></b><small id="bannerSub"></small></div><i class="line r"></i></div>
     <div class="dmg-edge" id="dmgEdge"></div>

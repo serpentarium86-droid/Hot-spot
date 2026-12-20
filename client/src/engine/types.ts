@@ -15,6 +15,7 @@ export interface GameConfig {
   WEAPONS: Record<WeaponId, WeaponDef>;
   GEAR: Record<GearId, GearDef>;
   LOOT: { boxes: number; respawn: number; weapons: WeaponId[] };
+  BOMB: { roundSeconds: number; freeze: number; timer: number; plant: number; defuse: number; winRounds: number; post: number; radius: number; roundWin: number; plantReward: number };
 }
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper';
 export type GearId = 'helmet' | 'boots' | 'stabilizer' | 'medkit';
@@ -23,7 +24,7 @@ export type ObstacleType = 'wall' | 'crate' | 'house' | 'container' | 'machine' 
 export interface Obstacle { x: number; y: number; w: number; h: number; type: ObstacleType; color?: string }
 export type FloorType = 'sand' | 'darksand' | 'stone' | 'concrete' | 'tiles' | 'asphalt' | 'metal';
 export interface Floor { x: number; y: number; w: number; h: number; type: FloorType; stripes?: boolean }
-export interface MapDef { name: string; desc: string; w: number; h: number; wallColor: string; floors: Floor[]; walls: Obstacle[]; spawns?: { t: number[]; ct: number[] } }
+export interface MapDef { name: string; desc: string; w: number; h: number; wallColor: string; floors: Floor[]; walls: Obstacle[]; spawns?: { t: number[]; ct: number[] }; sites?: Record<string, number[]> }
 
 declare global {
   // eslint-disable-next-line no-var
@@ -51,12 +52,16 @@ export interface MatchResult { name: string; kills: number; deaths: number; colo
 export interface MatchInfo {
   phase: 'play' | 'results'; endsAt: number; now: number; results: MatchResult[] | null;
   mode: string; map: string; nextMap: string; bots: number;
-  /** 'dm' — все против всех, 'team' — Т против КТ */
-  modeId: 'dm' | 'team'; nextMode: 'dm' | 'team';
+  /** 'dm' — все против всех, 'team' — Т против КТ, 'bomb' — закладка бомбы по раундам */
+  modeId: 'dm' | 'team' | 'bomb'; nextMode: 'dm' | 'team' | 'bomb';
+  /** точки закладки A/B (только в «Бомбе») и сколько раундов нужно для победы */
+  sites?: Record<string, number[]> | null; winRounds?: number;
   teams: { t: number; ct: number }; winTeam: 't' | 'ct' | 'draw' | null;
 }
 export interface NetPlayer {
-  id: string; name: string; x: number; y: number; a: number; color: string; hp: number; mhp: number;
+  id: string; name: string; x: number; y: number; a: number; color: string;
+  /** куда смотрит тело (направление взгляда игрока); a — куда направлено оружие */
+  v?: number; hp: number; mhp: number;
   alive: boolean; sh: boolean; w: WeaponId; k: number; d: number; bot: boolean; hit: boolean; rs: number; g: GearId[];
   /** команда в командном режиме: 't', 'ct' или '' */
   tm: string;
@@ -71,12 +76,20 @@ export type NetEvent =
   | { t: 'ric'; x: number; y: number }
   | { t: 'coin'; p: string }
   | { t: 'pickup'; x: number; y: number; p: string }
-  | { t: 'kill'; p: string };
+  | { t: 'kill'; p: string }
+  | { t: 'round'; n: number } | { t: 'go' } | { t: 'drop' } | { t: 'pickupBomb'; p: string }
+  | { t: 'planting' | 'defusing'; x: number; y: number }
+  | { t: 'plant'; x: number; y: number; site: string } | { t: 'defuse'; x: number; y: number } | { t: 'boom'; x: number; y: number }
+  | { t: 'roundEnd'; w: 't' | 'ct'; r: 'boom' | 'defuse' | 'elim' | 'time' };
+/** Бомба: s — состояние, c — кто несёт, a — кто сейчас закладывает/разминирует, pr — прогресс 0..1, ex — когда взорвётся */
+export interface NetBomb { s: 'none' | 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded'; x: number; y: number; c: string | null; site: string | null; a: string | null; pr: number; ex: number }
+export interface NetRound { n: number; ph: 'freeze' | 'live' | 'post'; w: 't' | 'ct' | null; r: string | null; site: string }
 export interface NetState {
   t: number; endsAt: number; phase: 'play' | 'results';
   players: NetPlayer[]; bullets: NetBullet[]; coins: NetCoin[]; boxes: NetBox[];
   feed: string[]; online: number; events: NetEvent[];
   teams: { t: number; ct: number } | null;
+  bomb?: NetBomb | null; round?: NetRound | null;
 }
 
 /** Масштаб: 20 пикселей карты = 1 метр в 3D. */

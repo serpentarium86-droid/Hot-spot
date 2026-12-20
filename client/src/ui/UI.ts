@@ -31,9 +31,9 @@ export interface UIHandlers {
   quality(q: QualityName | 'auto'): void;
   stats(on: boolean): void;
   leave(): void;
-  camera(mode: 'top' | 'chase'): void;
+  camera(mode: 'top' | 'chase' | 'fps'): void;
   map(id: string): void;
-  mode(m: 'dm' | 'team'): void;
+  mode(m: 'dm' | 'team' | 'bomb'): void;
   scheme(s: 'classic' | 'tps'): void;
   sens(v: number): void;
   zoom(z: number): void;
@@ -121,18 +121,22 @@ export class UI {
 
     // камера: переключатель в меню и в настройках, отдаление — ползунком
     const markCam = (m: string): void => document.querySelectorAll<HTMLElement>('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === m));
-    markCam(localStorage.getItem('cam') === 'chase' ? 'chase' : 'top');
+    const savedCam = localStorage.getItem('cam');
+    markCam(savedCam === 'chase' || savedCam === 'fps' ? savedCam : 'top');
     document.querySelectorAll<HTMLElement>('.camSeg').forEach((seg) => seg.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cam]');
       if (!b) return;
-      const m = b.dataset.cam as 'top' | 'chase';
+      const m = b.dataset.cam as 'top' | 'chase' | 'fps';
       markCam(m); h.camera(m);
-      this.toast(m === 'chase' ? 'Камера за спиной: правый палец влево-вправо — поворот' : 'Камера сверху');
+      this.toast(m === 'fps' ? 'Вид от первого лица: правый палец влево-вправо — поворот' : m === 'chase' ? 'Камера за спиной: правый палец влево-вправо — поворот' : 'Камера сверху');
     }));
     // схема управления
     const markScheme = (sc: string): void => {
       document.querySelectorAll<HTMLElement>('[data-scheme]').forEach((b) => b.classList.toggle('on', b.dataset.scheme === sc));
-      document.querySelectorAll<HTMLElement>('.camRow, .camSeg').forEach((el) => el.classList.toggle('disabled', sc === 'tps'));
+      // в «шутере» камера за спиной или от первого лица — кнопку «Сверху» прячем
+      document.body.classList.toggle('menu-tps', sc === 'tps');
+      if (sc === 'tps' && localStorage.getItem('cam') !== 'fps') markCam('chase');
+      if (sc !== 'tps') { const c = localStorage.getItem('cam'); markCam(c === 'chase' || c === 'fps' ? c : 'top'); }
     };
     markScheme(localStorage.getItem('scheme') === 'tps' ? 'tps' : 'classic');
     document.querySelector('.schemeSeg')!.addEventListener('click', (e) => {
@@ -173,13 +177,18 @@ export class UI {
     document.querySelector('.modeSeg')!.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]');
       if (!b) return;
-      const m = b.dataset.mode as 'dm' | 'team';
+      const m = b.dataset.mode as 'dm' | 'team' | 'bomb';
       document.querySelectorAll<HTMLElement>('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
       h.mode(m);
-      this.toast(m === 'team' ? 'Командный бой: Т против КТ, боты делятся поровну' : 'Все против всех');
+      this.toast(m === 'bomb' ? 'Бомба: Т закладывают на A или B, КТ мешают и разминируют. Раунды до 5 побед' : m === 'team' ? 'Командный бой: Т против КТ, боты делятся поровну' : 'Все против всех');
     });
 
     $('btnMenu').onclick = () => h.leave();
+    // кнопка «Заложить/Разминировать»: работает, пока палец на ней
+    const act = $('actBtn');
+    act.addEventListener('pointerdown', (e) => { e.preventDefault(); this.actHeld = true; act.setPointerCapture(e.pointerId); act.classList.add('held'); });
+    const up = (): void => { this.actHeld = false; act.classList.remove('held'); };
+    act.addEventListener('pointerup', up); act.addEventListener('pointercancel', up); act.addEventListener('lostpointercapture', up);
     $('coachOk').onclick = () => this.coach(false);
     $('btnTutorial').onclick = () => { localStorage.removeItem('tutorialDone'); this.openSettings(false); this.toast('Подсказки появятся в начале боя'); };
     $('btnResults').onclick = () => { $('results').classList.remove('show'); };
@@ -237,7 +246,7 @@ export class UI {
     if (on && localStorage.getItem('tutorialDone')) return;
     c.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
     const tps = localStorage.getItem('scheme') === 'tps';
-    const chase = tps || localStorage.getItem('cam') === 'chase';
+    const chase = tps || localStorage.getItem('cam') === 'chase' || localStorage.getItem('cam') === 'fps';
     c.querySelector('.zone.move span')!.textContent = tps ? 'Джойстик в левом углу: вверх — вперёд, в стороны — шаг вбок' : chase ? 'Левый палец: вверх — вперёд, в стороны — шаг вбок' : 'Левый палец — в любом месте левой половины';
     c.querySelector('.zone.aim b')!.textContent = tps ? 'Обзор и огонь' : chase ? 'Поворот обзора' : 'Направление обзора';
     c.querySelector('.zone.aim span')!.textContent = tps ? 'Веди пальцем по правой половине — камера поворачивается. Кнопка с пулей — огонь, её тоже можно тянуть'
@@ -319,11 +328,12 @@ export class UI {
     ($('botsPlus') as HTMLButtonElement).disabled = m.bots >= 8;
     const nm = m.nextMode ?? m.modeId ?? 'dm';
     document.querySelectorAll<HTMLElement>('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === nm));
-    if (nm !== m.modeId) $('mapNext').textContent += ` · режим: ${nm === 'team' ? 'Команды' : 'Все на всех'}`;
+    if (nm !== m.modeId) $('mapNext').textContent += ` · режим: ${nm === 'bomb' ? 'Бомба' : nm === 'team' ? 'Команды' : 'Все на всех'}`;
     $('hudMap').textContent = map ? `${map.name} · ${m.mode}` : '';
     const playing = m.phase === 'play';
     ($('btnPlay') as HTMLButtonElement).disabled = !playing;
-    $('playHint').textContent = playing ? `${m.mode} · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин` : 'Идёт подведение итогов…';
+    $('playHint').textContent = !playing ? 'Идёт подведение итогов…'
+      : m.modeId === 'bomb' ? `Бомба · до ${m.winRounds ?? 5} побед` : `${m.mode} · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин`;
     if (map) this.drawMapThumb(map);
   }
 
@@ -476,6 +486,27 @@ export class UI {
     }
   }
 
+  /**
+   * HUD «Бомбы»: плашка под счётом (у кого бомба / где заложена) и кнопка закладки/разминирования.
+   * act — что игрок может сделать сейчас; prog — сколько уже сделано (0..1).
+   */
+  bombHud(text: string | null, urgent: boolean, act: 'plant' | 'defuse' | null, prog: number): void {
+    const chip = $('bombChip');
+    chip.hidden = !text;
+    if (text && chip.textContent !== text) { chip.textContent = text; pop(chip, 1.1); }
+    chip.classList.toggle('urgent', urgent);
+    const b = $('actBtn') as HTMLButtonElement;
+    const show = !!act;
+    if (b.hidden === show) { b.hidden = !show; if (show) pop(b, 1.15); }
+    if (act) {
+      $('actText').textContent = act === 'plant' ? 'Заложить бомбу' : 'Разминировать';
+      b.classList.toggle('defuse', act === 'defuse');
+      $('actFill').style.transform = `scaleX(${Math.min(1, prog)})`;
+    }
+  }
+  /** кнопку закладки держат пальцем (или F на клавиатуре) */
+  actHeld = false;
+
   hitMarker(kill: boolean): void {
     const h = $('hitmark');
     h.classList.toggle('kill', kill); h.classList.add('on');
@@ -487,7 +518,7 @@ export class UI {
    * Миникарта: статичный слой карты рисуется один раз, сверху — конус обзора и точки.
    * @param visible кого видно (свои + в поле зрения)
    */
-  drawMinimap(map: MapDef, me: { x: number; y: number } | null, poly: [number, number][], players: NetPlayer[], boxes: { x: number; y: number }[], myId: string, visible: (p: NetPlayer) => boolean): void {
+  drawMinimap(map: MapDef, me: { x: number; y: number } | null, poly: [number, number][], players: NetPlayer[], boxes: { x: number; y: number }[], myId: string, visible: (p: NetPlayer) => boolean, extra?: { sites?: Record<string, number[]> | null; bomb?: { x: number; y: number } | null }): void {
     const c = this.minimap, g = this.mm, dpr = Math.min(2, devicePixelRatio);
     const W = c.clientWidth * dpr, H = c.clientHeight * dpr;
     if (!W || !H) return;
@@ -508,6 +539,19 @@ export class UI {
       g.beginPath();
       poly.forEach(([x, y], i) => (i ? g.lineTo(ox + x * s, oy + y * s) : g.moveTo(ox + x * s, oy + y * s)));
       g.closePath(); g.fill();
+    }
+    // точки закладки A/B и бомба
+    if (extra?.sites) {
+      g.font = `700 ${11 * dpr}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [k, r] of Object.entries(extra.sites)) {
+        g.fillStyle = 'rgba(229,72,59,.18)'; g.fillRect(ox + r[0] * s, oy + r[1] * s, r[2] * s, r[3] * s);
+        g.fillStyle = '#ffcf70'; g.fillText(k, ox + (r[0] + r[2] / 2) * s, oy + (r[1] + r[3] / 2) * s);
+      }
+    }
+    if (extra?.bomb) {
+      const on = Math.floor(performance.now() / 300) % 2 === 0;
+      g.fillStyle = on ? '#ff3b30' : '#ffb000';
+      g.beginPath(); g.arc(ox + extra.bomb.x * s, oy + extra.bomb.y * s, 3.5 * dpr, 0, Math.PI * 2); g.fill();
     }
     g.fillStyle = '#7ec850';
     for (const b of boxes) { g.fillRect(ox + b.x * s - 2 * dpr, oy + b.y * s - 2 * dpr, 4 * dpr, 4 * dpr); }
@@ -642,8 +686,11 @@ export class UI {
   /** Кольцо обратного отсчёта до возрождения. ms = 0 — спрятать. */
   respawn(ms: number): void {
     const box = $('respawn');
-    if (ms <= 0) { box.classList.remove('on'); return; }
+    if (ms === 0) { box.classList.remove('on'); return; }
     box.classList.add('on');
+    box.classList.toggle('wait', ms < 0);
+    $('respawnTxt').textContent = ms < 0 ? 'ЖДИ СЛЕДУЮЩИЙ РАУНД' : 'ВЫ ПОГИБЛИ';
+    if (ms < 0) { $('respawnN').textContent = '☠'; ($('respawnProg') as unknown as SVGCircleElement).style.strokeDashoffset = '0'; return; }
     const total = CONFIG.RESPAWN_SECONDS * 1000;
     const k = Math.min(1, Math.max(0, 1 - ms / total));
     ($('respawnProg') as unknown as SVGCircleElement).style.strokeDashoffset = String(276.5 * (1 - k));
@@ -661,7 +708,7 @@ export class UI {
     const idx = m.results.findIndex((r) => !r.bot && r.name === myName);
     const mine = idx >= 0 ? m.results[idx] : null;
     const myTeam = mine?.team ?? null;
-    const team = m.modeId === 'team' && m.winTeam;
+    const team = (m.modeId === 'team' || m.modeId === 'bomb') && m.winTeam;
     const iWon = team ? (!!myTeam && m.winTeam === myTeam) : idx === 0;
     const sheet = $('results').querySelector('.sheet')!;
     sheet.classList.toggle('win', iWon);
@@ -675,7 +722,7 @@ export class UI {
       ? (m.winTeam === 'draw' ? 'НИЧЬЯ' : iWon ? 'ПОБЕДА КОМАНДЫ' : mine ? 'ПОРАЖЕНИЕ' : `ПОБЕДИЛИ ${tn(m.winTeam)}`)
       : iWon ? 'ПОБЕДА' : mine ? `${idx + 1} МЕСТО` : 'ИТОГИ МАТЧА';
     $('resSub').textContent = team
-      ? `Т ${m.teams.t} : ${m.teams.ct} КТ${myTeam ? ` · ты за ${tn(myTeam)}` : ''}${iWon ? ` · +${CONFIG.REWARD.win} ₵ за победу` : ''}`
+      ? `${m.modeId === 'bomb' ? 'Раунды: ' : ''}Т ${m.teams.t} : ${m.teams.ct} КТ${myTeam ? ` · ты за ${tn(myTeam)}` : ''}${iWon ? ` · +${CONFIG.REWARD.win} ₵ за победу` : ''}`
       : iWon ? `Лучший из ${m.results.length} бойцов · +${CONFIG.REWARD.win} ₵ за победу`
       : mine ? `из ${m.results.length} бойцов · отставание от лидера: ${m.results[0].kills - mine.kills} фраг.` : 'Ты не участвовал в этом матче';
     $('resStats').innerHTML = mine

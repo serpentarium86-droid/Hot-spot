@@ -91,12 +91,14 @@ const newBox = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot(
 
 let chosenMap = null;          // карта, которую игрок выбрал в меню на следующий матч
 // Режим: 'dm' — все против всех, 'team' — Т против КТ. Меняется из меню (как карта).
-let MODE = process.env.MODE === 'team' ? 'team' : 'dm';
+let MODE = ['team', 'bomb'].includes(process.env.MODE) ? process.env.MODE : 'dm';
+const MODES = ['dm', 'team', 'bomb'];
+const isTeam = () => MODE !== 'dm';   // в «Команды» и «Бомбе» есть Т и КТ
 let chosenMode = null;
 const teamScore = { t: 0, ct: 0 };
 const TEAM_COLORS = { t: '#c8553d', ct: '#3d6fc8' };
-const teamOf = (p) => (MODE === 'team' ? p.team : null);
-const sameTeam = (a, b) => MODE === 'team' && a && b && a.team && a.team === b.team;
+const teamOf = (p) => (isTeam() ? p.team : null);
+const sameTeam = (a, b) => isTeam() && a && b && a.team && a.team === b.team;
 // Команду даём туда, где меньше бойцов (люди и боты вместе)
 function pickTeam(p) {
   const n = { t: 0, ct: 0 };
@@ -115,6 +117,7 @@ function startMatch() {
   match.number++;
   match.endsAt = Date.now() + C.MATCH_SECONDS * 1000;
   match.results = null;
+  buildNav();
   coins = Array.from({ length: COINS }, newCoin);
   boxes = Array.from({ length: C.LOOT.boxes }, newBox);
   bullets = []; feed = [];
@@ -122,7 +125,9 @@ function startMatch() {
     p.kills = 0; p.deaths = 0; p.inGame = !!p.bot; p.team = null;
     if (!p.bot) p.color = p.ownColor || p.color;
   }
-  for (const p of Object.values(players)) if (p.bot) { if (MODE === 'team') pickTeam(p); else p.color = '#7a7a7a'; spawn(p); }
+  for (const p of Object.values(players)) if (p.bot) { if (isTeam()) pickTeam(p); else p.color = '#7a7a7a'; p.ai.goalKey = null; spawn(p); }
+  round.n = 0;
+  if (MODE === 'bomb') startRound();
   io.emit('match', matchInfo());
   console.log(`== Матч #${match.number} начался`);
 }
@@ -135,14 +140,14 @@ function endMatch() {
     .map((p) => ({ name: p.name, kills: p.kills, deaths: p.deaths, color: p.color, bot: !!p.bot, team: teamOf(p) }));
   const winnerKills = list.length ? list[0].kills : 0;
   // в командном режиме побеждает команда с большим числом убийств
-  const winTeam = MODE === 'team' ? (teamScore.t > teamScore.ct ? 't' : teamScore.ct > teamScore.t ? 'ct' : 'draw') : null;
+  const winTeam = isTeam() ? (teamScore.t > teamScore.ct ? 't' : teamScore.ct > teamScore.t ? 'ct' : 'draw') : null;
   match.winTeam = winTeam;
   for (const p of Object.values(players)) {
     if (p.bot) { p.inGame = false; continue; }
     if (!p.played) continue;
     const pr = profiles[p.token];
     let bonus = C.REWARD.matchPlayed;
-    const won = MODE === 'team' ? (winTeam === p.team) : (winnerKills > 0 && p.kills === winnerKills);
+    const won = isTeam() ? (winTeam === p.team) : (winnerKills > 0 && p.kills === winnerKills);
     if (won) { bonus += C.REWARD.win; pr.wins++; }
     pr.money += bonus; pr.matches++;
     p.inGame = false; p.played = false;
@@ -156,12 +161,241 @@ function endMatch() {
   console.log(`== Матч #${match.number} окончен. Победитель: ${list[0] ? list[0].name : '—'}`);
 }
 
+const MODE_NAMES = { dm: 'Deathmatch', team: 'Команды', bomb: 'Бомба' };
 const matchInfo = () => ({
   phase: match.phase, endsAt: match.endsAt, now: Date.now(), results: match.results,
-  mode: MODE === 'team' ? 'Команды' : 'Deathmatch', modeId: MODE, nextMode: chosenMode || MODE,
+  mode: MODE_NAMES[MODE],
+  sites: MODE === 'bomb' ? siteRects() : null, winRounds: C.BOMB.winRounds, modeId: MODE, nextMode: chosenMode || MODE,
   teams: { ...teamScore }, winTeam: match.phase === 'results' ? match.winTeam : null,
   map: MAP_ORDER[mapIndex], nextMap: chosenMap || MAP_ORDER[(mapIndex + 1) % MAP_ORDER.length], bots: botTarget,
 });
+
+// ===== Навигация ботов: сетка 40 px и поиск пути (BFS), чтобы боты обходили стены и доходили до точек =====
+const NAV = 40;
+let nav = null;
+function buildNav() {
+  const cols = Math.ceil(MAP.w / NAV), rows = Math.ceil(MAP.h / NAV), free = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * NAV + NAV / 2, y = r * NAV + NAV / 2;
+    free[r * cols + c] = x > RADIUS && y > RADIUS && x < MAP.w - RADIUS && y < MAP.h - RADIUS && !hitsAnyWall(x, y, RADIUS + 2) ? 1 : 0;
+  }
+  nav = { cols, rows, free };
+}
+function navCell(x, y) {
+  const { cols, rows, free } = nav;
+  const c0 = Math.max(0, Math.min(cols - 1, Math.floor(x / NAV))), r0 = Math.max(0, Math.min(rows - 1, Math.floor(y / NAV)));
+  if (free[r0 * cols + c0]) return r0 * cols + c0;
+  for (let d = 1; d < 6; d++) for (let dr = -d; dr <= d; dr++) for (let dc = -d; dc <= d; dc++) {
+    const r = r0 + dr, c = c0 + dc;
+    if (r >= 0 && c >= 0 && r < rows && c < cols && free[r * cols + c]) return r * cols + c;
+  }
+  return -1;
+}
+function navPath(sx, sy, tx, ty) {
+  if (!nav) buildNav();
+  const { cols, rows, free } = nav, s = navCell(sx, sy), t = navCell(tx, ty);
+  if (s < 0 || t < 0) return [{ x: tx, y: ty }];
+  const prev = new Int32Array(cols * rows).fill(-1); prev[s] = s;
+  const q = [s];
+  for (let qi = 0; qi < q.length && prev[t] < 0; qi++) {
+    const i = q[qi], r = Math.floor(i / cols), c = i % cols;
+    for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) continue;
+      const j = nr * cols + nc;
+      if (!free[j] || prev[j] >= 0) continue;
+      if (dr && dc && (!free[r * cols + nc] || !free[nr * cols + c])) continue; // не срезаем углы стен
+      prev[j] = i; q.push(j);
+    }
+  }
+  if (prev[t] < 0) return null;   // недостижимо
+  const path = [{ x: tx, y: ty }];
+  for (let i = prev[t]; i !== s; i = prev[i]) path.push({ x: (i % cols) * NAV + NAV / 2, y: Math.floor(i / cols) * NAV + NAV / 2 });
+  return path.reverse();
+}
+const reachable = (a, b) => !!navPath(a.x, a.y, b.x, b.y);
+// Широкий проход: свободны линии от центра и от обоих «плеч» — тогда бот не цепляется за угол
+function wideClear(x1, y1, x2, y2) {
+  const a = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2, ox = Math.cos(a) * RADIUS, oy = Math.sin(a) * RADIUS;
+  return lineOfSight(x1, y1, x2, y2) && lineOfSight(x1 + ox, y1 + oy, x2 + ox, y2 + oy) && lineOfSight(x1 - ox, y1 - oy, x2 - ox, y2 - oy);
+}
+// Направление движения бота к цели по найденному пути (или null, если уже на месте)
+function botSteer(b, goal, dt) {
+  const ai = b.ai;
+  ai.repath = (ai.repath || 0) - dt;
+  if (!ai.path || ai.pathFor !== goal || ai.repath <= 0) {
+    ai.path = navPath(b.x, b.y, goal.x, goal.y) || [{ x: goal.x, y: goal.y }];
+    ai.pathFor = goal; ai.repath = 2;
+  }
+  const path = ai.path;
+  while (path.length > 1 && Math.hypot(path[0].x - b.x, path[0].y - b.y) < 26) path.shift();
+  for (let i = Math.min(4, path.length - 1); i >= 1; i--) {
+    if (wideClear(b.x, b.y, path[i].x, path[i].y)) { path.splice(0, i); break; }
+  }
+  const w = path[0];
+  if (path.length === 1 && Math.hypot(w.x - b.x, w.y - b.y) < 24) return null;
+  return Math.atan2(w.y - b.y, w.x - b.x);
+}
+
+// ===== Режим «Бомба» =====
+const BC = C.BOMB;
+const round = { n: 0, phase: 'live', endsAt: 0, winner: null, reason: null, botSite: 'A', had: { t: 0, ct: 0 } };
+const bomb = { state: 'none', carrier: null, x: 0, y: 0, site: null, explodeAt: 0, prog: 0, actor: null };
+const inRect = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+// Точки закладки: у карт со схемой заданы в maps.js, у остальных — две зоны на стороне КТ
+function siteRects() {
+  if (MAP.sites) return MAP.sites;
+  return { A: [Math.round(MAP.w * 0.6), Math.round(MAP.h * 0.08), 360, 300], B: [Math.round(MAP.w * 0.6), Math.round(MAP.h * 0.92 - 300), 360, 300] };
+}
+const siteAt = (x, y) => { const S = siteRects(); return inRect(x, y, S.A) ? 'A' : inRect(x, y, S.B) ? 'B' : null; };
+// Случайная свободная (и достижимая со спавна) точка внутри прямоугольника
+function spotIn(r, from) {
+  for (let i = 0; i < 60; i++) {
+    const x = r[0] + 30 + Math.random() * (r[2] - 60), y = r[1] + 30 + Math.random() * (r[3] - 60);
+    if (hitsAnyWall(x, y, RADIUS + 6)) continue;
+    if (from && i < 40 && !reachable(from, { x, y })) continue;
+    return { x, y };
+  }
+  return { x: r[0] + r[2] / 2, y: r[1] + r[3] / 2 };
+}
+function teamCount(team, aliveOnly) {
+  return Object.values(players).filter((p) => p.inGame && p.team === team && (!aliveOnly || p.alive)).length;
+}
+function startRound() {
+  const now = Date.now();
+  round.n++; round.phase = 'freeze'; round.winner = null; round.reason = null;
+  round.endsAt = now + BC.freeze * 1000; match.endsAt = round.endsAt;
+  round.botSite = Math.random() < 0.5 ? 'A' : 'B';
+  bullets = [];
+  for (const p of Object.values(players)) if (p.inGame) { spawn(p); if (p.ai) p.ai.goalKey = null; }
+  round.had = { t: teamCount('t'), ct: teamCount('ct') };
+  Object.assign(bomb, { state: 'none', carrier: null, site: null, explodeAt: 0, prog: 0, actor: null });
+  giveBomb();
+  events.push({ t: 'round', n: round.n });
+}
+// Бомбу получает случайный Т (чаще живой игрок)
+function giveBomb() {
+  const ts = Object.values(players).filter((p) => p.inGame && p.alive && p.team === 't');
+  if (ts.length) {
+    const humans = ts.filter((p) => !p.bot);   // бомба чаще достаётся живому игроку — так интереснее
+    const pool = humans.length && Math.random() < 0.6 ? humans : ts;
+    const c = pool[Math.floor(Math.random() * pool.length)];
+    bomb.state = 'carried'; bomb.carrier = c.id; bomb.x = c.x; bomb.y = c.y;
+  }
+}
+function endRound(winner, reason) {
+  if (round.phase !== 'live') return;
+  const now = Date.now();
+  round.phase = 'post'; round.winner = winner; round.reason = reason;
+  round.endsAt = now + BC.post * 1000; match.endsAt = round.endsAt;
+  bomb.actor = null; bomb.prog = 0;
+  teamScore[winner]++;
+  for (const p of Object.values(players)) {
+    if (p.bot || !p.inGame || p.team !== winner) continue;
+    const pr = profiles[p.token]; pr.money += BC.roundWin;
+    io.to(p.id).emit('profile', publicProfile(pr));
+  }
+  events.push({ t: 'roundEnd', w: winner, r: reason });
+  const why = { boom: 'бомба взорвалась', defuse: 'бомба обезврежена', elim: 'противник уничтожен', time: 'время вышло' }[reason];
+  feed.push({ t: now, text: `Раунд ${round.n}: победа ${winner === 't' ? 'Т' : 'КТ'} — ${why}` });
+  console.log(`   раунд ${round.n}: ${winner} (${reason}) счёт Т ${teamScore.t} : ${teamScore.ct} КТ`);
+  saveProfiles();
+}
+function bombTick(now) {
+  if (round.phase === 'freeze' && now >= round.endsAt) {
+    round.phase = 'live'; round.endsAt = now + BC.roundSeconds * 1000; match.endsAt = round.endsAt;
+    // состав команд фиксируем в момент старта (боты и игроки могли зайти во время заморозки)
+    round.had = { t: teamCount('t'), ct: teamCount('ct') };
+    if (bomb.state === 'none') giveBomb();
+    events.push({ t: 'go' });
+  } else if (round.phase === 'live') {
+    const aliveT = teamCount('t', true), aliveCT = teamCount('ct', true);
+    if (bomb.state === 'planted') {
+      if (now >= bomb.explodeAt) {
+        bomb.state = 'exploded';
+        events.push({ t: 'boom', x: Math.round(bomb.x), y: Math.round(bomb.y) });
+        for (const p of Object.values(players)) {
+          if (p.inGame && p.alive && Math.hypot(p.x - bomb.x, p.y - bomb.y) < BC.radius) { p.hp = 0; kill(p, null, 'bomb'); }
+        }
+        endRound('t', 'boom');
+      } else if (round.had.ct && aliveCT === 0) endRound('t', 'elim');
+    } else if (round.had.t && aliveT === 0) endRound('ct', 'elim');
+    else if (round.had.ct && aliveCT === 0) endRound('t', 'elim');
+    else if (now >= round.endsAt) endRound('ct', 'time');
+  } else if (round.phase === 'post' && now >= round.endsAt) {
+    if (teamScore.t >= BC.winRounds || teamScore.ct >= BC.winRounds) endMatch();
+    else startRound();
+  }
+  if (bomb.state === 'carried' && players[bomb.carrier]) { bomb.x = players[bomb.carrier].x; bomb.y = players[bomb.carrier].y; }
+}
+// Подбор, закладка и разминирование для одного бойца (люди — по кнопке, боты — по своему решению)
+function bombAct(p, dt, now) {
+  if (bomb.state === 'dropped' && p.team === 't' && Math.hypot(bomb.x - p.x, bomb.y - p.y) < 34) {
+    bomb.state = 'carried'; bomb.carrier = p.id;
+    if (!p.bot) io.to(p.id).emit('toast', 'Ты подобрал бомбу — неси на A или B');
+    events.push({ t: 'pickupBomb', p: p.id });
+  }
+  const mine = bomb.actor === p.id;
+  if (bomb.state === 'carried' && bomb.carrier === p.id) {
+    const site = siteAt(p.x, p.y);
+    if (p.act && site) {
+      if (!mine) { bomb.actor = p.id; bomb.prog = 0; events.push({ t: 'planting', x: Math.round(p.x), y: Math.round(p.y) }); }
+      bomb.prog += dt / BC.plant;
+      if (bomb.prog >= 1) {
+        Object.assign(bomb, { state: 'planted', carrier: null, x: p.x, y: p.y, site, explodeAt: now + BC.timer * 1000, prog: 0, actor: null });
+        match.endsAt = bomb.explodeAt;
+        events.push({ t: 'plant', x: Math.round(p.x), y: Math.round(p.y), site });
+        feed.push({ t: now, text: `${p.name} заложил бомбу на ${site}` });
+        console.log(`   ${p.name} заложил бомбу на ${site}`);
+        if (!p.bot) { const pr = profiles[p.token]; pr.money += BC.plantReward; io.to(p.id).emit('profile', publicProfile(pr)); }
+      }
+    } else if (mine) { bomb.actor = null; bomb.prog = 0; }
+  } else if (bomb.state === 'planted' && p.team === 'ct') {
+    const near = Math.hypot(bomb.x - p.x, bomb.y - p.y) < 64;
+    if (p.act && near && (!bomb.actor || mine)) {
+      if (!mine) { bomb.actor = p.id; bomb.prog = 0; events.push({ t: 'defusing', x: Math.round(p.x), y: Math.round(p.y) }); }
+      bomb.prog += dt / BC.defuse;
+      if (bomb.prog >= 1) {
+        bomb.state = 'defused'; bomb.actor = null; bomb.prog = 0;
+        events.push({ t: 'defuse', x: Math.round(bomb.x), y: Math.round(bomb.y) });
+        feed.push({ t: now, text: `${p.name} обезвредил бомбу` });
+        if (!p.bot) { const pr = profiles[p.token]; pr.money += BC.plantReward; io.to(p.id).emit('profile', publicProfile(pr)); }
+        endRound('ct', 'defuse');
+      }
+    } else if (mine) { bomb.actor = null; bomb.prog = 0; }
+  }
+}
+// Что делать боту в «Бомбе», когда врага не видно: куда идти и надо ли держать кнопку
+function bombPlan(b) {
+  const ai = b.ai, S = siteRects();
+  const alive = (team) => Object.values(players).filter((q) => q.inGame && q.alive && q.team === team);
+  const nearest = (team, pt) => alive(team).sort((a, c) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(c.x - pt.x, c.y - pt.y))[0];
+  let key, make, act = false;
+  if (round.phase !== 'live') return { goal: null, act: false };
+  if (b.team === 't') {
+    if (bomb.state === 'carried' && bomb.carrier === b.id) {
+      if (siteAt(b.x, b.y) === round.botSite && (ai.goalKey === 'plant' || inRect(b.x, b.y, S[round.botSite]))) {
+        // зашёл на точку — идём ещё чуть вглубь и закладываем
+        key = 'plant'; make = () => ({ x: b.x, y: b.y }); act = true;
+      } else { key = 'carry' + round.botSite; make = () => spotIn(S[round.botSite], b); }
+    } else if (bomb.state === 'dropped' && nearest('t', bomb) === b) { key = 'fetch'; make = () => ({ x: bomb.x, y: bomb.y }); }
+    else if (bomb.state === 'planted') { key = 'guard'; make = () => spotIn([bomb.x - 220, bomb.y - 220, 440, 440], b); }
+    else { key = 'push' + round.botSite; make = () => spotIn(S[round.botSite], b); }
+  } else {
+    if (bomb.state === 'planted') {
+      if (nearest('ct', bomb) === b) {
+        key = 'defuse'; make = () => ({ x: bomb.x, y: bomb.y });
+        act = Math.hypot(bomb.x - b.x, bomb.y - b.y) < 50;
+      } else { key = 'retake'; make = () => spotIn([bomb.x - 200, bomb.y - 200, 400, 400], b); }
+    } else {
+      const cts = alive('ct').filter((q) => q.bot).map((q) => q.id).sort();
+      const site = cts.indexOf(b.id) % 2 === 0 ? 'A' : 'B';
+      key = 'hold' + site; make = () => spotIn(S[site], b);
+    }
+  }
+  if (ai.goalKey !== key) { ai.goalKey = key; ai.goal = make(); ai.path = null; }
+  return { goal: ai.goal, act };
+}
 
 // ===== Боты =====
 const BOT_NAMES = ['Бот Гром', 'Бот Сокол', 'Бот Барс', 'Бот Шторм', 'Бот Кобра', 'Бот Волк', 'Бот Ястреб', 'Бот Тень'];
@@ -177,7 +411,7 @@ function syncBots() {
       kills: 0, deaths: 0, hp: 0, loadout: { weapon, gear: Math.random() < 0.5 ? ['helmet'] : [] },
       ai: { goal: null, stuckT: 0, lastX: 0, lastY: 0, think: 0, strafe: 1, reaction: 0 },
     };
-    if (b.inGame) { if (MODE === 'team') pickTeam(b); spawn(b); }
+    if (b.inGame) { if (isTeam()) pickTeam(b); if (MODE === 'bomb' && round.phase !== 'freeze') Object.assign(b, teamSpot(b.team), { alive: false, respawnAt: Infinity, hp: 0, shield: 0, weapon: b.loadout.weapon }); else spawn(b); }
     bots.push(b);
   }
   while (bots.length > botTarget) delete players[bots.pop().id];
@@ -185,6 +419,7 @@ function syncBots() {
 function botThink(b, now, dt) {
   const ai = b.ai;
   if (!b.alive) return;
+  b.act = false;
   // ищем ближайшего видимого врага
   let target = null, best = 750;
   for (const p of Object.values(players)) {
@@ -192,7 +427,12 @@ function botThink(b, now, dt) {
     const d = Math.hypot(p.x - b.x, p.y - b.y);
     if (d < best && lineOfSight(b.x, b.y, p.x, p.y)) { best = d; target = p; }
   }
-  if (target) {
+  const plan = MODE === 'bomb' ? bombPlan(b) : null;
+  if (MODE === 'bomb' && round.phase === 'freeze') target = null;
+  // защитник, который уже почти разминировал, не отвлекается на перестрелку
+  const committed = plan && plan.act && bomb.actor === b.id && bomb.prog > 0.4;
+  ai.wantMove = false;
+  if (target && !committed) {
     if (!ai.seen) { ai.seen = true; ai.reaction = 0.35 + Math.random() * 0.3; } // боту нужно время среагировать
     ai.reaction -= dt;
     const ang = Math.atan2(target.y - b.y, target.x - b.x);
@@ -202,22 +442,34 @@ function botThink(b, now, dt) {
     const want = best > 320 ? 1 : best < 180 ? -1 : 0;     // держит дистанцию и бегает вбок
     b.dx = Math.cos(ang) * want + Math.cos(ang + Math.PI / 2) * ai.strafe * 0.8;
     b.dy = Math.sin(ang) * want + Math.sin(ang + Math.PI / 2) * ai.strafe * 0.8;
+    ai.wantMove = true;
+  } else if (plan && plan.act) {
+    ai.seen = false; b.fire = false; b.act = true; b.dx = 0; b.dy = 0;
   } else {
     ai.seen = false; b.fire = false;
-    // идём к цели: ящик с оружием, если рядом, иначе случайная точка
-    if (!ai.goal || Math.hypot(ai.goal.x - b.x, ai.goal.y - b.y) < 40) {
-      const box = boxes.find((x) => x.readyAt <= now && Math.hypot(x.x - b.x, x.y - b.y) < 500);
-      ai.goal = box ? { x: box.x, y: box.y } : freeSpot(RADIUS);
+    let goal = plan ? plan.goal : null;
+    if (!plan) {
+      // идём к цели: ящик с оружием, если рядом, иначе случайная точка
+      if (!ai.goal) {
+        const box = boxes.find((x) => x.readyAt <= now && Math.hypot(x.x - b.x, x.y - b.y) < 500);
+        ai.goal = box ? { x: box.x, y: box.y } : freeSpot(RADIUS);
+      }
+      goal = ai.goal;
     }
-    const ang = Math.atan2(ai.goal.y - b.y, ai.goal.x - b.x);
-    b.dx = Math.cos(ang); b.dy = Math.sin(ang);
-    b.angle = ang;
+    const ang = goal ? botSteer(b, goal, dt) : null;
+    if (ang === null) {
+      b.dx = 0; b.dy = 0;
+      if (!plan) ai.goal = null;
+      else if (goal) b.angle += dt * 0.7 * ai.strafe;      // стоит на позиции и осматривается
+    } else {
+      b.dx = Math.cos(ang); b.dy = Math.sin(ang); b.angle = ang; ai.wantMove = true;
+    }
   }
   const len = Math.hypot(b.dx, b.dy); if (len > 1) { b.dx /= len; b.dy /= len; }
-  // застрял в стене — выбираем другую цель
+  // застрял — пересчитываем путь (а в свободной игре берём другую цель)
   ai.think += dt;
   if (ai.think > 1) {
-    if (Math.hypot(b.x - ai.lastX, b.y - ai.lastY) < 30) { ai.goal = freeSpot(RADIUS); ai.strafe *= -1; }
+    if (ai.wantMove && Math.hypot(b.x - ai.lastX, b.y - ai.lastY) < 30) { ai.repath = 0; ai.strafe *= -1; if (!plan && !target) ai.goal = null; }
     ai.lastX = b.x; ai.lastY = b.y; ai.think = 0;
   }
 }
@@ -260,10 +512,25 @@ function autoAim(p, dt) {
     p.aimTarget = null;
     return;
   }
-  // 1) держим текущую цель, пока она видна и игрок смотрит в её сторону — пробегающий рядом не перехватит прицел
-  let target = p.aimTarget && aimable(p, players[p.aimTarget], KEEP_FOV) ? players[p.aimTarget] : null;
+  // 1) Цель держим, пока она жива: на другого врага прицел не перескакивает, даже если тот ближе.
+  //    Отпускаем, только если цель убита, ушла из зоны обзора (игрок сам отвернулся) или спряталась дольше LOSE_GRACE.
+  let target = null;
+  const cur = p.aimTarget ? players[p.aimTarget] : null;
+  if (cur && cur.inGame && cur.alive && !sameTeam(p, cur) && Math.hypot(cur.x - p.x, cur.y - p.y) <= AIM_DIST + 150 &&
+      Math.abs(wrapA(Math.atan2(cur.y - p.y, cur.x - p.x) - p.view)) <= KEEP_FOV) {
+    if (lineOfSight(p.x, p.y, cur.x, cur.y)) { p.lostT = 0; target = cur; }
+    else {
+      p.lostT = (p.lostT || 0) + dt;
+      if (p.lostT < LOSE_GRACE) {   // спрятался за угол — ждём, не переключаясь на других
+        p.angle = p.view + clampA(wrapA(Math.atan2(cur.y - p.y, cur.x - p.x) - p.view));
+        p.fire = !!p.manualFire;
+        return;
+      }
+    }
+  }
   // 2) новая цель — та, что ближе всего к направлению взгляда (а не просто ближайшая)
   if (!target) {
+    p.aimTarget = null;
     let bestScore = Infinity;
     for (const q of Object.values(players)) {
       if (!aimable(p, q, HALF_FOV)) continue;
@@ -273,16 +540,19 @@ function autoAim(p, dt) {
     }
   }
   if (target) {
-    if (p.aimTarget !== target.id) { p.aimTarget = target.id; p.aimDelay = AIM_REACTION; } // короткая реакция, как у человека
+    if (p.aimTarget !== target.id) { p.aimTarget = target.id; p.aimDelay = AIM_REACTION; p.lostT = 0; } // короткая реакция, как у человека
     p.aimDelay -= dt;
-    p.angle = Math.atan2(target.y - p.y, target.x - p.x);
+    // Автоприцел не поворачивает бойца: тело и камера смотрят туда, куда направил игрок (p.view),
+    // а к цели разворачивается только корпус с оружием — в пределах зоны обзора.
+    p.angle = p.view + clampA(wrapA(Math.atan2(target.y - p.y, target.x - p.x) - p.view));
     p.fire = p.aimDelay <= 0;
   } else {
-    p.aimTarget = null;
     p.angle = p.view;
     p.fire = !!p.manualFire;
   }
 }
+const LOSE_GRACE = 1.0, TORSO_MAX = KEEP_FOV;
+const clampA = (a) => Math.max(-TORSO_MAX, Math.min(TORSO_MAX, a));
 
 const COLORS = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085', '#7f8c8d', '#b7950b'];
 
@@ -298,8 +568,11 @@ function teamSpot(team) {
 }
 function spawn(p) {
   const enemies = Object.values(players).filter((q) => q !== p && q.inGame && q.alive && !sameTeam(p, q));
-  Object.assign(p, MODE === 'team' && p.team ? teamSpot(p.team) : freeSpot(RADIUS, enemies), {
-    alive: true, hp: maxHp(p), shield: C.SPAWN_SHIELD, weapon: p.loadout.weapon, cooldown: 0, dx: 0, dy: 0, fire: false,
+  const pos = isTeam() && p.team ? teamSpot(p.team) : freeSpot(RADIUS, enemies);
+  // после появления смотрим к центру карты, а не в стену
+  const look = Math.atan2(MAP.h / 2 - pos.y, MAP.w / 2 - pos.x);
+  Object.assign(p, pos, { view: look, angle: look, aimTarget: null,
+    alive: true, hp: maxHp(p), shield: MODE === 'bomb' ? 0 : C.SPAWN_SHIELD, act: false, weapon: p.loadout.weapon, cooldown: 0, dx: 0, dy: 0, fire: false,
   });
 }
 
@@ -358,7 +631,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('mode', (m) => {
-    if (m !== 'dm' && m !== 'team') return;
+    if (!MODES.includes(m)) return;
     const humansInGame = Object.values(players).some((q) => !q.bot && q.inGame);
     chosenMode = m;
     if (!humansInGame && match.phase === 'play') startMatch();
@@ -375,8 +648,10 @@ io.on('connection', (socket) => {
     const p = players[socket.id];
     if (!p || p.inGame || match.phase !== 'play') return;
     p.inGame = true; p.played = true;
-    if (MODE === 'team') pickTeam(p);
-    spawn(p);
+    if (isTeam()) pickTeam(p);
+    // в «Бомбе» посреди раунда не возрождаются: новичок ждёт следующего раунда
+    if (MODE === 'bomb' && round.phase !== 'freeze') Object.assign(p, teamSpot(p.team), { alive: false, respawnAt: Infinity, hp: 0, shield: 0, weapon: p.loadout.weapon, view: 0, angle: 0 });
+    else spawn(p);
   });
 
   // Ввод: направление бега (dx, dy), прицела (ax, ay) и «огонь»
@@ -395,7 +670,8 @@ io.on('connection', (socket) => {
     else if (len > 0.05) p.view = Math.atan2(dy, dx);
     p.manualFire = !!inp.fire && aiming;
     p.fire = p.manualFire;
-    p.assist = !!inp.assist;   // схема «шутер»: только доводка прицела при стрельбе, без автоогня
+    p.assist = !!inp.assist;
+    p.act = !!inp.act;         // «Бомба»: держит кнопку закладки/разминирования   // схема «шутер»: только доводка прицела при стрельбе, без автоогня
   });
 
   socket.on('disconnect', () => {
@@ -406,12 +682,16 @@ io.on('connection', (socket) => {
 });
 
 function kill(victim, shooter, weaponKey) {
-  victim.alive = false; victim.deaths++; victim.respawnAt = Date.now() + C.RESPAWN_SECONDS * 1000;
+  victim.alive = false; victim.deaths++; victim.respawnAt = MODE === 'bomb' ? Infinity : Date.now() + C.RESPAWN_SECONDS * 1000;
+  if (MODE === 'bomb') {
+    if (bomb.carrier === victim.id) { bomb.state = 'dropped'; bomb.carrier = null; bomb.x = victim.x; bomb.y = victim.y; events.push({ t: 'drop' }); }
+    if (bomb.actor === victim.id) { bomb.actor = null; bomb.prog = 0; }
+  }
   if (!victim.bot) profiles[victim.token].deaths++;
   events.push({ t: 'death', x: Math.round(victim.x), y: Math.round(victim.y) });
   if (shooter && shooter !== victim) {
     shooter.kills++;
-    if (MODE === 'team' && shooter.team) teamScore[shooter.team]++;
+    if (MODE === 'team' && shooter.team) teamScore[shooter.team]++;   // в «Бомбе» счёт — это выигранные раунды
     if (!shooter.bot) {
       const pr = profiles[shooter.token];
       pr.kills++; pr.money += C.REWARD.kill;
@@ -419,7 +699,7 @@ function kill(victim, shooter, weaponKey) {
       events.push({ t: 'kill', p: shooter.id });
     }
   }
-  feed.push({ t: Date.now(), text: `${shooter ? shooter.name : '?'} [${C.WEAPONS[weaponKey].name}] ${victim.name}` });
+  feed.push({ t: Date.now(), text: `${shooter ? shooter.name : '💥'} [${weaponKey === 'bomb' ? 'Бомба' : C.WEAPONS[weaponKey].name}] ${victim.name}` });
   saveProfiles();
 }
 
@@ -429,14 +709,19 @@ setInterval(() => {
   const dt = Math.min((now - last) / 1000, 0.2);
   last = now;
 
-  if (match.phase === 'play' && now >= match.endsAt) endMatch();
+  if (MODE === 'bomb' && match.phase === 'play') bombTick(now);
+  else if (match.phase === 'play' && now >= match.endsAt) endMatch();
   else if (match.phase === 'results' && now >= match.endsAt) startMatch();
 
   for (const p of Object.values(players)) {
     if (!p.inGame) continue;
     if (!p.alive) { if (match.phase === 'play' && now >= p.respawnAt) spawn(p); continue; }
-    if (p.bot) botThink(p, now, dt);
+    if (p.bot) { botThink(p, now, dt); p.view = p.angle; }
     else autoAim(p, dt);
+    // «Бомба»: заморозка в начале раунда, закладка и разминирование (боец стоит на месте)
+    const frozen = MODE === 'bomb' && round.phase === 'freeze';
+    if (MODE === 'bomb' && match.phase === 'play' && round.phase === 'live') bombAct(p, dt, now);
+    if (frozen || (MODE === 'bomb' && bomb.actor === p.id)) { p.dx = 0; p.dy = 0; p.fire = false; }
     const W = C.WEAPONS[p.weapon];
     const speed = C.BASE_SPEED * W.speedMul * (p.loadout.gear.includes('boots') ? 1.2 : 1);
     const nx = p.x + p.dx * speed * dt;
@@ -508,12 +793,14 @@ setInterval(() => {
     t: now,
     endsAt: match.endsAt, phase: match.phase,
     players: inGame.map((p) => ({
-      id: p.id, name: p.name, x: Math.round(p.x), y: Math.round(p.y), a: +p.angle.toFixed(2), color: p.color,
+      id: p.id, name: p.name, x: Math.round(p.x), y: Math.round(p.y), a: +p.angle.toFixed(2), v: +(p.view ?? p.angle).toFixed(2), color: p.color,
       hp: Math.max(0, Math.round(p.hp)), mhp: maxHp(p), alive: p.alive, sh: p.shield > 0, w: p.weapon,
-      k: p.kills, d: p.deaths, bot: !!p.bot, hit: p.hitAt && now - p.hitAt < 150, rs: p.alive ? 0 : Math.max(0, p.respawnAt - now),
+      k: p.kills, d: p.deaths, bot: !!p.bot, hit: p.hitAt && now - p.hitAt < 150, rs: p.alive ? 0 : (p.respawnAt === Infinity ? -1 : Math.max(0, p.respawnAt - now)),
       g: p.loadout.gear, tm: teamOf(p) || '',
     })),
-    teams: MODE === 'team' ? teamScore : null,
+    teams: isTeam() ? teamScore : null,
+    bomb: MODE === 'bomb' ? { s: bomb.state, x: Math.round(bomb.x), y: Math.round(bomb.y), c: bomb.carrier, site: bomb.site, a: bomb.actor, pr: +bomb.prog.toFixed(2), ex: bomb.explodeAt } : null,
+    round: MODE === 'bomb' ? { n: round.n, ph: round.phase, w: round.winner, r: round.reason, site: round.botSite } : null,
     bullets: bullets.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), a: +Math.atan2(b.vy, b.vx).toFixed(2) })),
     coins: coins.map((c) => ({ id: c.id, x: Math.round(c.x), y: Math.round(c.y) })),
     boxes: boxes.filter((b) => b.readyAt <= now).map((b) => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y), w: b.weapon })),

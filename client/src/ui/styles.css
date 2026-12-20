@@ -556,3 +556,26 @@ body.scheme-tps #hud.show .hud-bottom { animation-name: hudTop; }
   .panel.left .seg.mini button { padding: 4px; min-height: 36px; }
   .panel.left .play { position: sticky; bottom: 0; z-index: 3; min-height: 52px; margin-top: 2px; box-shadow: 0 -8px 16px rgba(10,8,14,.7); }
 }
+
+/* v19: режим «Бомба» — плашка под счётом и кнопка закладки/разминирования */
+.bomb-chip { margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(20,16,24,.72); border: 1px solid rgba(255,200,90,.35);
+  color: #ffd98a; font-size: 12px; font-weight: 700; white-space: nowrap; text-align: center; }
+.bomb-chip.urgent { border-color: #e5483b; color: #fff; background: rgba(150,30,20,.75); animation: bombPulse 1s ease-in-out infinite; }
+@keyframes bombPulse { 50% { box-shadow: 0 0 14px rgba(229,72,59,.8); } }
+.act-btn { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px); transform: translateX(-50%);
+  min-width: 190px; min-height: 56px; padding: 8px 18px; border-radius: 16px; border: 2px solid #ffc845; overflow: hidden;
+  background: rgba(30,22,10,.82); color: #fff; font: 700 16px 'Russo One', Inter, sans-serif; pointer-events: auto; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 6; user-select: none; -webkit-user-select: none; }
+.act-btn[hidden] { display: none; }
+.act-btn span, .act-btn small { position: relative; z-index: 1; }
+.act-btn small { font: 600 10px Inter, sans-serif; opacity: .75; letter-spacing: .04em; }
+.act-btn i { position: absolute; inset: 0; background: linear-gradient(90deg, #f2a33a, #ffc845); transform-origin: left; transform: scaleX(0); opacity: .55; }
+.act-btn.defuse { border-color: #6fb3ff; } .act-btn.defuse i { background: linear-gradient(90deg, #3d6fc8, #6fb3ff); }
+.act-btn.held { transform: translateX(-50%) scale(.96); }
+body.scheme-tps .act-btn { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 24px); }
+.respawn.wait b { font-size: 34px; }
+.respawn.wait small { font-size: 10px; }
+/* «шутер»: камера только за спиной или от первого лица */
+body.menu-tps .camSeg [data-cam="top"] { display: none; }
+/* три кнопки в ряду (камера, режим) — чуть мельче, чтобы подписи влезали */
+.seg.mini.modeSeg button, .seg.mini.camSeg button { font-size: 11px; padding-left: 2px; padding-right: 2px; letter-spacing: -.01em; }

@@ -206,6 +206,35 @@ export class GameAudio {
     if (!this.ac) return;
     this.tone(this.out(urgent ? 0.2 : 0.12, undefined, this.uiBus), urgent ? 1320 : 880, 0.07, 0.6, 'square');
   }
+  // ===== «Бомба» =====
+  /** писк заложенной бомбы (слышно и издалека) */
+  bombBeep(pos: V3): void { if (this.ac) this.tone(this.out(0.3, pos), 2100, 0.09, 0.7, 'square'); }
+  /** щелчки клавиатуры при закладке/разминировании */
+  bombKey(pos: V3): void { if (this.ac) this.tone(this.out(0.12, pos), 1500 + Math.random() * 500, 0.04, 0.5, 'square'); }
+  bombPlanted(): void {
+    if (!this.ac) return;
+    const o = this.out(0.35, undefined, this.uiBus);
+    [660, 660, 990].forEach((f, i) => this.tone(o, f, 0.12, 0.6, 'square', undefined, i * 0.14));
+  }
+  bombDefused(): void {
+    if (!this.ac) return;
+    const o = this.out(0.3, undefined, this.uiBus);
+    [990, 784, 523].forEach((f, i) => this.tone(o, f, 0.18, 0.5, 'triangle', undefined, i * 0.1));
+  }
+  /** взрыв: низкий шумовой удар + гул */
+  explosion(pos: V3): void {
+    if (!this.ac) return;
+    const o = this.out(1.0, pos, this.sfxBus);
+    this.burst(o, { freq: 120, q: 0.5, gain: 1.0, dur: 1.6, type: 'lowpass' });
+    this.burst(o, { freq: 900, q: 0.6, gain: 0.6, dur: 0.5 });
+    this.tone(o, 90, 1.4, 0.8, 'sawtooth', 30);
+  }
+  roundStart(): void {
+    if (!this.ac) return;
+    const o = this.out(0.25, undefined, this.uiBus);
+    [392, 523].forEach((f, i) => this.tone(o, f, 0.2, 0.5, 'triangle', undefined, i * 0.12));
+  }
+
   /** Серия убийств: восходящий аккорд, тем выше, чем длиннее серия. */
   streak(n: number): void {
     if (!this.ac) return;

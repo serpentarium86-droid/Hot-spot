@@ -38,6 +38,15 @@ export class Character {
   facing = 0;
   private target = new THREE.Vector3();
   private targetFacing = 0;
+  /** поворот корпуса с оружием относительно тела (автоприцел крутит только торс), радианы */
+  aimYaw = 0;
+  private targetAimYaw = 0;
+  /** наклоны тела при беге: вбок (в повороты/стрейф) и вперёд (разгон) */
+  private leanSide = 0;
+  private leanFwd = 0;
+  private prevVel = new THREE.Vector3();
+  /** на бегу без стрельбы оружие опущено к груди («спринт»), при выстреле — снова у плеча */
+  private lowReady = 0;
   private vel = new THREE.Vector3();
   speed = 0;
   alive = true;
@@ -103,7 +112,10 @@ export class Character {
   /** Новые данные с сервера. */
   sync(p: NetPlayer): void {
     this.target.set(p.x * PX, 0, p.y * PX);
-    this.targetFacing = Math.PI / 2 - p.a;
+    // тело смотрит туда, куда направил игрок (v), корпус с оружием — к цели (a)
+    const body = p.v ?? p.a;
+    this.targetFacing = Math.PI / 2 - body;
+    this.targetAimYaw = THREE.MathUtils.clamp(wrap(body - p.a), -1.2, 1.2);
     if (p.alive && !this.alive) this.respawn();
     if (!p.alive && this.alive) this.die();
     if (p.alive && this.pos.distanceTo(this.target) > 6) this.pos.copy(this.target); // телепорт
@@ -117,7 +129,7 @@ export class Character {
   }
 
   private setWeapon(id: WeaponId): void {
-    if (id === this.weaponId) return;
+    if (!id || id === this.weaponId) return;
     this.weaponId = id;
     if (this.weapon) this.weapon.removeFromParent();
     this.weapon = createWeapon(id);
@@ -131,6 +143,8 @@ export class Character {
     return m ? m.getWorldPosition(out) : out.copy(this.pos).setY(1.3);
   }
 
+  /** направление ствола (поворот тела + разворот корпуса к цели) */
+  get aimFacing(): number { return this.facing + this.aimYaw; }
   fire(): void { this.fireT = 0.8; const a = this.act.fire; a.reset(); a.setEffectiveWeight(1); a.play(); }
 
   private die(): void {
@@ -147,7 +161,7 @@ export class Character {
     for (const k of ['idle', 'aim']) this.act[k].reset().fadeIn(0.2).play();
     for (const k of ['walk', 'run']) { this.act[k].reset().play(); this.act[k].setEffectiveWeight(0); }
     this.act.jump.reset().play();   // «приземление» после появления
-    this.pos.copy(this.target); this.facing = this.targetFacing;
+    this.pos.copy(this.target); this.facing = this.targetFacing; this.aimYaw = this.targetAimYaw;
     this.root.visible = true;
   }
 
@@ -159,6 +173,7 @@ export class Character {
     this.speed += (this.vel.length() - this.speed) * Math.min(1, dt * 10);
     const turnLeft = wrap(this.targetFacing - this.facing);
     this.facing += turnLeft * Math.min(1, dt * 16);
+    this.aimYaw += (this.targetAimYaw - this.aimYaw) * Math.min(1, dt * 14);
     // корпус чуть опережает поворот (как будто боец сначала разворачивает плечи)
     this.torsoLead += (THREE.MathUtils.clamp(turnLeft * 0.9, -0.45, 0.45) - this.torsoLead) * Math.min(1, dt * 10);
     this.t += dt;
@@ -197,10 +212,37 @@ export class Character {
       this.fireT = Math.max(0, this.fireT - dt);
       const calm = (1 - THREE.MathUtils.clamp(s / 4, 0, 0.7)) * (this.fireT > 0 ? 0.15 : 1);
       const sway = (Math.sin(this.t * 1.15) * 0.12 + Math.sin(this.t * 0.47 + 1.3) * 0.07) * calm;
-      const qt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.torsoLead + sway);
-      this.rig.bones.spine.quaternion.premultiply(qt);
-      // голова немного «смотрит» обратно, чтобы взгляд оставался на цели
-      this.rig.bones.neck.quaternion.premultiply(qt.invert().slerp(new THREE.Quaternion(), 0.5));
+      // покачивание — небольшое, к нему голова доворачивает обратно
+      const qs = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.torsoLead + sway);
+      this.rig.bones.spine.quaternion.premultiply(qs);
+      this.rig.bones.neck.quaternion.premultiply(qs.clone().invert().slerp(new THREE.Quaternion(), 0.5));
+      // разворот корпуса к цели автоприцела: спина и грудь делят поворот, голова смотрит туда же
+      const qa = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.aimYaw * 0.5);
+      this.rig.bones.spine.quaternion.premultiply(qa);
+      this.rig.bones.chest.quaternion.premultiply(qa);
+      // Наклоны как в современных шутерах: в сторону поворота/стрейфа и вперёд при разгоне,
+      // назад при резкой остановке. Считаем по ускорению в системе координат бойца.
+      const acc = new THREE.Vector3().subVectors(this.vel, this.prevVel).divideScalar(Math.max(dt, 1e-3));
+      this.prevVel.copy(this.vel);
+      const fwdX = Math.sin(this.facing), fwdZ = Math.cos(this.facing);
+      const sideSpeed = this.vel.x * fwdZ - this.vel.z * fwdX;           // + влево (персонаж смотрит в +Z, право = -X)
+      const fwdAcc = acc.x * fwdX + acc.z * fwdZ;
+      const wantSide = THREE.MathUtils.clamp(-sideSpeed * 0.045 - turnLeft * 0.25, -0.22, 0.22);
+      const wantFwd = THREE.MathUtils.clamp(fwdAcc * 0.012 + Math.min(s, 6) * 0.012, -0.12, 0.2);
+      this.leanSide += (wantSide - this.leanSide) * Math.min(1, dt * 6);
+      this.leanFwd += (wantFwd - this.leanFwd) * Math.min(1, dt * 5);
+      // корпус наклоняется целиком, таз — чуть-чуть (чтобы ноги не отрывались от земли)
+      this.rig.bones.spine.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.leanFwd, 0, this.leanSide)));
+      this.rig.bones.hips.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, this.leanSide * 0.3)));
+      // спринт: оружие опускается и уходит поперёк груди, руки ниже
+      const ready = wRun * (this.fireT > 0 || Math.abs(this.aimYaw) > 0.15 ? 0 : 1);
+      this.lowReady += (ready - this.lowReady) * Math.min(1, dt * 8);
+      if (this.weapon) { this.weapon.rotation.x = this.lowReady * 0.6; this.weapon.rotation.y = this.lowReady * 0.55; }
+      if (this.lowReady > 0.01) {
+        const qd = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.lowReady * 0.55);
+        this.rig.bones['upperArm.R'].quaternion.multiply(qd);
+        this.rig.bones['upperArm.L'].quaternion.multiply(qd);
+      }
     } else {
       this.deadT += dt;
       this.mixer.update(dt);

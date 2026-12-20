@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
-export type CameraMode = 'top' | 'chase';
+export type CameraMode = 'top' | 'chase' | 'fps';
 
 /**
  * Камера боя. Два режима:
  *  - «Сверху» (top): вид сверху под углом, следует за игроком с упреждением в сторону взгляда;
- *  - «За спиной» (chase): камера сзади-сверху, поворачивается вместе с бойцом, вперёд видно дальше.
+ *  - «За спиной» (chase): камера сзади-сверху, поворачивается вместе с бойцом, вперёд видно дальше;
+ *  - «От первого лица» (fps): камера в голове бойца, смотрит туда же, куда он.
  * zoom — множитель расстояния (настройка «Отдаление камеры»).
  * Тряска по модели «trauma» (сила = trauma², плавный шум), отдельный удар-«толчок» при выстреле.
  */
@@ -19,6 +20,12 @@ export class CameraRig {
   /** сглаженный поворот камеры в режиме «за спиной», радианы (как facing у персонажа) */
   private yaw = 0;
   mode: CameraMode = 'top';
+  private lastTarget: THREE.Vector3 | null = null;
+  private bobT = 0;
+  private bobAmp = 0;
+  /** сила покачивания (0..1) — по ней качается оружие от первого лица */
+  bob = 0;
+  get bobPhase(): number { return this.bobT; }
   zoom = 1;
 
   constructor(aspect: number) {
@@ -48,9 +55,31 @@ export class CameraRig {
   update(dt: number, target: THREE.Vector3, lookAhead: THREE.Vector3, snap = false, facing: number | null = null): void {
     this.t += dt;
     const chase = this.mode === 'chase' && facing !== null;
-    // за спиной угол обзора шире, чтобы видеть больше по сторонам
-    const fov = chase ? 55 : 40;
-    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    const fps = this.mode === 'fps' && facing !== null;
+    // за спиной угол обзора шире, чтобы видеть больше по сторонам; от первого лица — ещё шире
+    const fov = fps ? (this.portrait ? 80 : 72) : chase ? 55 : 40;
+    const near = fps ? 0.05 : 0.5;
+    if (this.camera.fov !== fov || this.camera.near !== near) { this.camera.fov = fov; this.camera.near = near; this.camera.updateProjectionMatrix(); }
+    if (fps) {
+      this.yaw = facing!;
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      // покачивание головы при беге (bob) — по скорости смещения
+      const moved = this.lastTarget ? Math.hypot(target.x - this.lastTarget.x, target.z - this.lastTarget.z) / Math.max(dt, 1e-3) : 0;
+      this.lastTarget = target.clone();
+      this.bobAmp += (Math.min(moved / 8, 1) - this.bobAmp) * Math.min(1, dt * 8);
+      this.bobT += dt * (6 + moved * 0.9);
+      this.bob = this.bobAmp;
+      const bobY = Math.sin(this.bobT * 2) * 0.05 * this.bobAmp, bobX = Math.cos(this.bobT) * 0.04 * this.bobAmp;
+      this.applyShake(dt);
+      const off = this.shakeOffset().multiplyScalar(0.35);
+      const eye = new THREE.Vector3(target.x + fx * 0.2 - fz * bobX, 1.95 + bobY, target.z + fz * 0.2 + fx * bobX).add(off);
+      this.camera.position.copy(eye);
+      // взгляд чуть вниз, чтобы видеть пол рядом и укрытия
+      this.camera.lookAt(eye.x + fx * 10, eye.y - 1.1, eye.z + fz * 10);
+      this.focus.set(target.x + fx * 6, 0, target.z + fz * 6);
+      this.camera.rotateZ(this.noise(4) * this.trauma * this.trauma * 0.02);
+      return;
+    }
     const z = this.zoom;
     let height: number, back: number;
     const want = target.clone();

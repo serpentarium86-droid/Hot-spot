@@ -13,6 +13,9 @@
     // Награды ($)
     REWARD: { coin: 10, kill: 100, matchPlayed: 100, win: 300 },
 
+    // Режим «Бомба»: раунды без возрождения. Т закладывают бомбу на A или B, КТ мешают или разминируют.
+    BOMB: { roundSeconds: 105, freeze: 3, timer: 35, plant: 3, defuse: 6, winRounds: 5, post: 4, radius: 320, roundWin: 50, plantReward: 50 },
+
     // Оружие. dmg — урон одной пули, delay — пауза между выстрелами (с),
     // spread — разброс (радианы), pellets — дробинок за выстрел, life — время полёта пули (с),
     // speedMul — насколько оружие замедляет бег.

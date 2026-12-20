@@ -9,7 +9,7 @@ import { Environment } from '../render/Environment';
 import { PostFX } from '../render/PostFX';
 import { buildWorld, type WorldInfo } from '../render/World';
 import { Character } from '../render/Character';
-import { CameraRig } from '../render/CameraRig';
+import { CameraRig, type CameraMode } from '../render/CameraRig';
 import { Particles } from '../fx/Particles';
 import { Tracers } from '../fx/Tracers';
 import { Decals } from '../fx/Decals';
@@ -23,6 +23,8 @@ import { UI } from '../ui/UI';
 
 const tmpV = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+/** куда смотрит боец (тело и камера); автоприцел поворачивает только оружие */
+const viewOf = (p: NetPlayer): number => p.v ?? p.a;
 
 /** Ящик с оружием: деревянный ящик, энергетический луч и вращающееся над ним оружие. */
 interface LootView { group: THREE.Group; weapon: THREE.Group; beam: THREE.Mesh; born: number }
@@ -82,6 +84,18 @@ export class Game {
   private streak = 0;
   private lastKillAt = 0;
   private resultsShown = false;
+  /** оружие в руках при виде от первого лица */
+  private vm: THREE.Group | null = null;
+  private vmId = '';
+  private vmKick = 0;
+  /** «Бомба»: модель бомбы, разметка точек A/B, писк таймера */
+  private bombView = new THREE.Group();
+  private bombLed: THREE.MeshStandardMaterial;
+  private bombLight = new THREE.PointLight('#ff2a1a', 0, 5, 2);
+  private sitesView: THREE.Group | null = null;
+  private sitesKey = '';
+  private nextBeep = 0;
+  private nextKey = 0;
 
   constructor(container: HTMLElement) {
     const { preset, auto } = loadQuality();
@@ -95,7 +109,7 @@ export class Game {
     container.appendChild(this.renderer.domElement);
 
     this.rig = new CameraRig(innerWidth / innerHeight);
-    this.rig.mode = localStorage.getItem('cam') === 'chase' ? 'chase' : 'top';
+    this.rig.mode = 'top';
     this.lookSens = Number(localStorage.getItem('lookSens')) || 0.0065;
     this.rig.zoom = Math.min(1.6, Math.max(0.8, Number(localStorage.getItem('camZoom')) || 1.15));
     this.env = new Environment(this.scene, this.renderer);
@@ -112,7 +126,9 @@ export class Game {
 
     this.input = new Input(this.renderer.domElement);
     this.input.scheme = localStorage.getItem('scheme') === 'tps' ? 'tps' : 'classic';
-    if (this.input.scheme === 'tps') { this.rig.mode = 'chase'; document.body.classList.add('scheme-tps'); }
+    if (this.input.scheme === 'tps') document.body.classList.add('scheme-tps');
+    this.rig.mode = this.camModeFor();
+    this.bombLed = this.buildBomb();
     this.renderer.domElement.addEventListener('pointermove', (e) => {
       this.mouseNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     });
@@ -219,7 +235,7 @@ export class Game {
     const me = s.players.find((p) => p.id === this.myId);
     if (me && this.ui.screen !== 'game' && s.phase === 'play') {
       this.ui.show('game'); this.input.reset(); this.input.enabled = true;
-      this.lastMouseAim = null; this.chaseA = me.a; this.rig.snapYaw(Math.PI / 2 - me.a);
+      this.lastMouseAim = null; this.chaseA = viewOf(me); this.rig.snapYaw(Math.PI / 2 - viewOf(me));
       this.ui.markMatchStart();
       setTimeout(() => this.ui.coach(true), 900);
       this.streak = 0;
@@ -233,8 +249,8 @@ export class Game {
     if (this.ui.screen !== 'game') this.input.enabled = false;
     if (me) {
       // кольцо обратного отсчёта, пока ждём возрождения
-      this.ui.respawn(me.alive ? 0 : Math.max(1, me.rs));
-      if (me.alive && !this.wasAlive) { audio.respawn(); this.chaseA = me.a; this.rig.snapYaw(Math.PI / 2 - me.a); }
+      this.ui.respawn(me.alive ? 0 : me.rs < 0 ? -1 : Math.max(1, me.rs));
+      if (me.alive && !this.wasAlive) { audio.respawn(); this.chaseA = viewOf(me); this.rig.snapYaw(Math.PI / 2 - viewOf(me)); }
       this.wasAlive = me.alive;
     }
   }
@@ -245,7 +261,7 @@ export class Game {
   private visible(x: number, y: number): boolean {
     const me = this.state?.players.find((p) => p.id === this.myId);
     if (!me || !me.alive || !this.map || this.ui.screen !== 'game') return true;
-    return canSee(this.map, me.x, me.y, me.a, x, y);
+    return canSee(this.map, me.x, me.y, viewOf(me), x, y);
   }
 
   private onEvent(e: NetEvent): void {
@@ -260,12 +276,13 @@ export class Game {
         if (shooter && vis) {
           shooter.fire();
           const muzzle = shooter.muzzleWorld(new THREE.Vector3());
-          const dir = new THREE.Vector3(Math.sin(shooter.facing), 0, Math.cos(shooter.facing));
+          const dir = new THREE.Vector3(Math.sin(shooter.aimFacing), 0, Math.cos(shooter.aimFacing));
           const heavy = e.w === 'shotgun' || e.w === 'sniper';
           this.particles.muzzle(muzzle, dir, heavy);
           if (this.quality.pointLights || mine) { this.muzzleLight.position.copy(muzzle).addScaledVector(dir, 0.3); this.muzzleLight.intensity = heavy ? 60 : 30; }
           if (mine) {
             this.lastMyShot = performance.now();
+            this.vmKick = heavy ? 1.6 : 1;
             this.rig.recoil(dir, heavy ? 0.35 : 0.12);
             this.rig.shake(heavy ? 0.28 : e.w === 'rifle' ? 0.1 : 0.06);
           }
@@ -282,7 +299,7 @@ export class Game {
         else if (me && performance.now() - this.lastMyShot < 1200) {
           // маркер попадания — только если цель примерно на линии моего прицела
           const ang = Math.atan2(p.x - me.pos.x, p.z - me.pos.z);
-          let da = ang - me.facing; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+          let da = ang - me.aimFacing; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
           if (Math.abs(da) < 0.4 && this.visible(e.x, e.y)) { this.ui.hitMarker(false); audio.hitMarker(); }
         }
         break;
@@ -312,6 +329,9 @@ export class Game {
       case 'pickup':
         this.particles.pickup(this.posOf(e, 0.6));
         if (e.p === this.myId) { audio.pickup(); this.rig.shake(0.08); }
+        break;
+      case 'round': case 'go': case 'plant': case 'defuse': case 'boom': case 'roundEnd': case 'drop':
+        this.onBombEvent(e);
         break;
       case 'kill':
         if (e.p === this.myId) {
@@ -450,6 +470,176 @@ export class Game {
     this.resize();
   }
 
+  // ===== Вид от первого лица =====
+
+  /** Оружие перед камерой: качается при беге, дёргается при выстреле, доворачивает к цели автоприцела. */
+  private updateViewModel(dt: number, meNet: NetPlayer | undefined, inGame: boolean): void {
+    const show = inGame && this.rig.mode === 'fps' && !!meNet?.alive;
+    if (!show || !meNet) { if (this.vm) this.vm.visible = false; return; }
+    if (!this.vm || this.vmId !== meNet.w) {
+      this.vm?.removeFromParent();
+      this.vm = createWeapon(meNet.w);
+      this.vm.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+      this.vmId = meNet.w;
+      this.scene.add(this.vm);
+    }
+    this.vm.visible = true;
+    const cam = this.rig.camera;
+    cam.updateMatrixWorld();
+    this.vmKick *= Math.pow(0.0005, dt);
+    const aimYaw = this.chars.get(this.myId)?.aimYaw ?? 0;
+    const bob = this.rig.bob, ph = this.rig.bobPhase;
+    tmpV.set(0.24 + Math.cos(ph) * 0.018 * bob, -0.24 - Math.abs(Math.sin(ph)) * 0.022 * bob, -0.45 + this.vmKick * 0.07).applyMatrix4(cam.matrixWorld);
+    this.vm.position.copy(tmpV);
+    this.vm.quaternion.copy(cam.quaternion)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI + aimYaw))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.vmKick * 0.25));
+  }
+
+  // ===== Режим «Бомба» =====
+
+  private buildBomb(): THREE.MeshStandardMaterial {
+    const g = this.bombView;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.2, 0.38), new THREE.MeshStandardMaterial({ color: '#2d2b28', roughness: 0.7 }));
+    body.position.y = 0.1; body.castShadow = true;
+    g.add(body);
+    for (let i = 0; i < 3; i++) {
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 10).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b5542c', roughness: 0.8 }));
+      stick.position.set(0, 0.24, -0.11 + i * 0.11); stick.castShadow = true;
+      g.add(stick);
+    }
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.14), new THREE.MeshStandardMaterial({ color: '#9fb39a', emissive: '#2f5a2f', emissiveIntensity: 0.7 }));
+    pad.position.set(-0.12, 0.3, 0);
+    const led = new THREE.MeshStandardMaterial({ color: '#550000', emissive: '#ff2010', emissiveIntensity: 0 });
+    const ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), led);
+    ledMesh.position.set(0.15, 0.32, 0.05);
+    this.bombLight.position.set(0, 0.6, 0);
+    g.add(pad, ledMesh, this.bombLight);
+    g.visible = false;
+    this.scene.add(g);
+    return led;
+  }
+
+  /** Разметка точек A/B на полу: красная рамка и крупная буква. */
+  private syncSites(): void {
+    const sites = this.match?.modeId === 'bomb' ? this.match.sites : null;
+    const key = sites ? this.mapId + JSON.stringify(sites) : '';
+    if (key === this.sitesKey) return;
+    this.sitesKey = key;
+    if (this.sitesView) { this.sitesView.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); }); this.sitesView.removeFromParent(); this.sitesView = null; }
+    if (!sites) return;
+    const g = new THREE.Group();
+    for (const [name, r] of Object.entries(sites)) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = Math.max(64, Math.round(256 * r[3] / r[2]));
+      const x = c.getContext('2d')!;
+      x.strokeStyle = 'rgba(229,72,59,.85)'; x.lineWidth = 6; x.setLineDash([22, 12]);
+      x.strokeRect(4, 4, c.width - 8, c.height - 8);
+      x.fillStyle = 'rgba(229,72,59,.12)'; x.fillRect(4, 4, c.width - 8, c.height - 8);
+      x.setLineDash([]);
+      x.font = `900 ${Math.min(c.height * 0.6, 120)}px "Russo One", Inter, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = 'rgba(255,200,90,.55)'; x.fillText(name, c.width / 2, c.height / 2);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(r[2] * PX, r[3] * PX).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
+      m.position.set((r[0] + r[2] / 2) * PX, 0.04, (r[1] + r[3] / 2) * PX);
+      m.renderOrder = 2;
+      g.add(m);
+    }
+    this.sitesView = g;
+    this.scene.add(g);
+  }
+
+  /** Где показать бомбу на миникарте: своим Т — всегда, КТ — только заложенную. */
+  private bombOnMap(st: NetState, me: NetPlayer | undefined): { x: number; y: number } | null {
+    const b = st.bomb;
+    if (!b || b.s === 'none' || b.s === 'exploded' || b.s === 'defused') return null;
+    if (b.s === 'planted') return b;
+    return me?.tm === 't' ? b : null;
+  }
+
+  private updateBomb(st: NetState | null, me: NetPlayer | undefined, inGame: boolean, t: number): void {
+    this.syncSites();
+    const b = st?.bomb;
+    const shown = !!b && (b.s === 'dropped' || b.s === 'planted' || b.s === 'defused');
+    this.bombView.visible = shown;
+    if (!b || !st) { this.bombLight.intensity = 0; if (inGame) this.ui.bombHud(null, false, null, 0); return; }
+    this.bombView.position.set(b.x * PX, 0, b.y * PX);
+    const now = this.net.serverNow();
+    // писк заложенной бомбы: чем меньше осталось, тем чаще
+    if (b.s === 'planted' && st.round?.ph === 'live') {
+      const frac = THREE.MathUtils.clamp((b.ex - now) / (CONFIG.BOMB.timer * 1000), 0, 1);
+      const interval = 0.1 + 0.9 * frac;
+      if (t >= this.nextBeep) { this.nextBeep = t + interval; audio.bombBeep(this.posOf(b, 0.3)); this.bombLed.emissiveIntensity = 4; this.bombLight.intensity = 6; }
+    }
+    this.bombLed.emissiveIntensity *= 0.85; this.bombLight.intensity *= 0.85;
+    // щелчки клавиатуры, пока кто-то закладывает или разминирует
+    const actor = b.a ? st.players.find((p) => p.id === b.a) : null;
+    if (actor && t >= this.nextKey && (actor.id === this.myId || this.visible(actor.x, actor.y))) { this.nextKey = t + 0.16; audio.bombKey(this.posOf(actor, 1)); }
+    if (!inGame || !me) return;
+    const sites = this.match?.sites ?? null;
+    const r = st.round;
+    let text: string | null = r ? `Раунд ${r.n}` : null;
+    if (me.tm === 't') {
+      if (b.s === 'carried' && b.c === this.myId) text = '💣 Бомба у тебя — неси на A или B';
+      else if (b.s === 'carried') text = '💣 Бомба у союзника';
+      else if (b.s === 'dropped') text = '💣 Бомба упала — подбери её';
+      else if (b.s === 'planted') text = `💣 Заложена на ${b.site} — защищай`;
+    } else if (me.tm === 'ct' && b.s === 'planted') text = `💣 Бомба на ${b.site}! Разминируй`;
+    if (r?.ph === 'freeze') text = `Раунд ${r.n} · приготовься`;
+    let act: 'plant' | 'defuse' | null = null;
+    if (me.alive && r?.ph === 'live') {
+      const inSite = !!sites && Object.values(sites).some((q) => me.x >= q[0] && me.x <= q[0] + q[2] && me.y >= q[1] && me.y <= q[1] + q[3]);
+      if (me.tm === 't' && b.s === 'carried' && b.c === this.myId && inSite) act = 'plant';
+      if (me.tm === 'ct' && b.s === 'planted' && Math.hypot(b.x - me.x, b.y - me.y) < 64) act = 'defuse';
+    }
+    this.ui.bombHud(text, b.s === 'planted', act, b.a === this.myId ? b.pr : 0);
+  }
+
+  private onBombEvent(e: NetEvent): void {
+    const me = this.state?.players.find((p) => p.id === this.myId);
+    const inGame = this.ui.screen === 'game' && !!me;
+    switch (e.t) {
+      case 'round':
+        audio.roundStart();
+        this.snapChase();   // все появились на своих спавнах — камера смотрит туда же, куда боец
+        if (inGame) this.ui.banner(`РАУНД ${e.n}`, me!.tm === 't' ? 'Заложите бомбу на A или B' : 'Не дайте заложить бомбу', 'info', 2000);
+        break;
+      case 'go':
+        if (inGame) this.ui.banner('ВПЕРЁД!', '', 'info', 900);
+        break;
+      case 'plant':
+        audio.bombPlanted(); this.nextBeep = 0;
+        if (inGame) this.ui.banner('БОМБА ЗАЛОЖЕНА', `Точка ${e.site} · ${CONFIG.BOMB.timer} сек до взрыва`, 'streak', 2200);
+        break;
+      case 'defuse':
+        audio.bombDefused();
+        if (inGame) this.ui.banner('БОМБА ОБЕЗВРЕЖЕНА', '', 'info', 2000);
+        break;
+      case 'boom': {
+        const p = this.posOf(e, 0.8);
+        this.particles.sparks(p, 120, '#ffb347'); this.particles.sparks(p, 60, '#ff5a2a');
+        for (let i = 0; i < 6; i++) this.particles.dust(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)), '#6b5d50');
+        this.decals.add('scorch', p.x, p.z, 7);
+        this.muzzleLight.position.copy(p).setY(3); this.muzzleLight.intensity = 400;
+        audio.explosion(p);
+        const d = me ? Math.hypot(me.x - e.x, me.y - e.y) : 9999;
+        this.rig.shake(d < 1500 ? 1 - d / 2000 : 0.1);
+        if (d < 600) this.damage = 1;
+        break;
+      }
+      case 'roundEnd': {
+        if (!inGame) break;
+        const won = me!.tm === e.w;
+        const why = { boom: 'Бомба взорвалась', defuse: 'Бомба обезврежена', elim: 'Противник уничтожен', time: 'Время вышло' }[e.r];
+        setTimeout(() => this.ui.banner(won ? 'РАУНД ЗА ВАМИ' : 'РАУНД ПРОИГРАН', `${why} · победа ${e.w === 't' ? 'Т' : 'КТ'}${won ? ` · +${CONFIG.BOMB.roundWin} ₵` : ''}`, won ? 'streak' : 'kill', 2600), e.r === 'boom' ? 700 : 300);
+        break;
+      }
+      case 'drop':
+        if (inGame && me!.tm === 't') this.ui.toast('Бомба упала! Подбери её');
+        break;
+    }
+  }
+
   private toggleStats(on: boolean): void {
     if (on && !this.stats) {
       const wrap = document.createElement('div'); wrap.id = 'statsPanel';
@@ -517,16 +707,24 @@ export class Game {
   /** Применить схему управления: в «шутере» камера всегда за спиной. */
   private applyScheme(): void {
     const tps = this.input.scheme === 'tps';
-    this.rig.mode = tps ? 'chase' : (localStorage.getItem('cam') === 'chase' ? 'chase' : 'top');
+    this.rig.mode = this.camModeFor();
     document.body.classList.toggle('scheme-tps', tps);
     this.input.reset();
     this.snapChase();
   }
 
+  /** Камера по настройкам: от первого лица — в любой схеме, в «шутере» иначе всегда за спиной. */
+  private camModeFor(): CameraMode {
+    const cam = localStorage.getItem('cam');
+    if (cam === 'fps') return 'fps';
+    if (this.input.scheme === 'tps') return 'chase';
+    return cam === 'chase' ? 'chase' : 'top';
+  }
+
   /** При переключении камеры: поворот «за спиной» берём с текущего направления бойца. */
   private snapChase(): void {
     const me = this.state?.players.find((p) => p.id === this.myId);
-    if (me) { this.chaseA = me.a; this.rig.snapYaw(Math.PI / 2 - me.a); }
+    if (me) { this.chaseA = viewOf(me); this.rig.snapYaw(Math.PI / 2 - viewOf(me)); }
   }
 
   private resize(): void {
@@ -562,13 +760,26 @@ export class Game {
         // враги вне поля зрения не видны (как в 2D-версии), умирающие догорают на месте
         // свои по команде видны всегда, враги — только в поле зрения
         const ally = !!meNet.tm && n.tm === meNet.tm;
-        c.root.visible = c.alive ? (ally || canSee(this.map!, meNet.x, meNet.y, meNet.a, n.x, n.y)) : c.root.visible;
+        c.root.visible = c.alive ? (ally || canSee(this.map!, meNet.x, meNet.y, viewOf(meNet), n.x, n.y)) : c.root.visible;
       } else if (c.alive) c.root.visible = true;
+      // от первого лица своего бойца не рисуем — видно только оружие в руках
+      if (c.id === this.myId && inGame && this.rig.mode === 'fps' && c.alive) c.root.visible = false;
       c.overlay.visible = c.root.visible && c.alive;
+      // от первого лица имена вплотную закрывали бы полэкрана
+      if (inGame && this.rig.mode === 'fps' && me && c.overlay.visible && c.pos.distanceTo(me.pos) < 4) c.overlay.visible = false;
     }
 
     // камера: в бою — за игроком с упреждением к прицелу; в меню — медленный облёт карты
-    if (inGame && me) {
+    // «Бомба»: пока ждёшь следующего раунда, камера показывает живого союзника
+    let focus = me;
+    if (inGame && meNet && !meNet.alive && meNet.rs < 0) {
+      const ally = st!.players.find((p) => p.alive && p.id !== this.myId && !!meNet.tm && p.tm === meNet.tm);
+      if (ally) focus = this.chars.get(ally.id) ?? me;
+    }
+    if (inGame && focus && focus !== me) {
+      this.lastFocus.copy(focus.pos);
+      this.rig.update(rawDt, focus.pos, new THREE.Vector3(), false, this.rig.mode === 'top' ? null : focus.facing);
+    } else if (inGame && me) {
       // Упреждение к прицелу. С мышью — по положению курсора на экране, а не по повороту бойца:
       // иначе камера сдвигается → точка под курсором смещается → боец поворачивается → камера снова сдвигается,
       // и персонаж начинает сам крутиться («юла»).
@@ -577,7 +788,10 @@ export class Game {
           : new THREE.Vector3(Math.sin(me.facing), 0, Math.cos(me.facing));
       this.lastFocus.copy(me.pos);
       // в «шутере» камера идёт за свайпом сразу (без ожидания ответа сервера), иначе — за бойцом
-      const camFacing = this.input.scheme === 'tps' && meNet!.alive ? Math.PI / 2 - this.chaseA : me.facing;
+      // «за спиной» и от первого лица камера поворачивается сразу по вводу (chaseA), не дожидаясь сервера —
+      // и не зависит от автоприцела: он разворачивает только корпус с оружием
+      const localCam = (this.input.scheme === 'tps' || this.rig.mode !== 'top') && meNet!.alive;
+      const camFacing = localCam ? Math.PI / 2 - this.chaseA : me.facing;
       this.rig.update(rawDt, me.pos, meNet!.alive ? look : new THREE.Vector3(), false, camFacing);
     } else if (this.map) {
       this.menuOrbit += rawDt * 0.05;
@@ -602,20 +816,24 @@ export class Game {
       }
       const tps = this.input.scheme === 'tps';
       const s = tps ? this.readTps(rawDt, !!meNet?.alive)
-        : this.rig.mode === 'chase' ? this.readChase(rawDt, !!meNet?.alive, me ? Math.PI / 2 - me.facing : this.chaseA) : this.input.read(aim);
-      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(3)},${s.ay.toFixed(3)},${s.fire},${tps}`;
-      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire, assist: tps }); }
+        : this.rig.mode !== 'top' ? this.readChase(rawDt, !!meNet?.alive, this.chaseA) : this.input.read(aim);
+      const act = this.ui.actHeld || this.input.key('f') || this.input.key('а');
+      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(3)},${s.ay.toFixed(3)},${s.fire},${tps},${act}`;
+      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire, assist: tps, act }); }
     }
+    this.updateViewModel(rawDt, meNet, inGame);
+    this.updateBomb(st, meNet, inGame, t);
     this.ui.drawSticks(this.input, inGame);
     if (inGame && this.ui.coaching && this.input.sticks.move && this.input.sticks.aim) this.ui.coach(false);
 
     // туман войны и миникарта
-    if (inGame && meNet?.alive && this.map) this.fow.update(meNet.x, meNet.y, meNet.a);
+    if (inGame && meNet?.alive && this.map) this.fow.update(meNet.x, meNet.y, viewOf(meNet));
     else if (!inGame) this.fow.disable();
     if (inGame && st && this.map) {
       this.ui.hud(st, meNet, this.net.serverNow());
       this.ui.drawMinimap(this.map, meNet ?? null, this.fow.poly, st.players, st.boxes, this.myId,
-        (p) => p.id === this.myId || !meNet?.alive || (!!meNet.tm && p.tm === meNet.tm) || canSee(this.map!, meNet.x, meNet.y, meNet.a, p.x, p.y));
+        (p) => p.id === this.myId || !meNet?.alive || (!!meNet.tm && p.tm === meNet.tm) || canSee(this.map!, meNet.x, meNet.y, viewOf(meNet), p.x, p.y),
+        { sites: this.match?.sites ?? null, bomb: this.bombOnMap(st, meNet) });
     }
 
     // эффекты
