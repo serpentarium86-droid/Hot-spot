@@ -177,7 +177,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 #rotate { display: none; position: fixed; inset: 0; z-index: 60; background: var(--night); place-items: center; text-align: center; font-family: 'Russo One'; font-size: 20px; padding: 30px; }
 #rotate svg { display: block; width: 60px; height: 60px; margin: 16px auto; animation: rot 2s ease-in-out infinite; }
 @keyframes rot { 50% { transform: rotate(90deg); } }
-@media (orientation: portrait) and (pointer: coarse) { body.ingame #rotate { display: grid; } }
+/* v26: игра идёт и вертикально — подсказку «поверни телефон» больше не показываем */
 
 /* статистика кадра (stats.js) */
 #statsPanel { position: fixed; left: 136px; top: 10px; z-index: 20; display: flex; gap: 2px; opacity: .85; }
@@ -657,3 +657,38 @@ body.menu-tps .camSeg [data-cam="top"] { display: none; }
 .server-row .primary.small { padding: 8px 12px; font-size: 13px; white-space: nowrap; min-height: 44px; }
 .server-field .hint { text-transform: none; letter-spacing: 0; }
 [hidden] { display: none !important; }
+
+/* ===== v26: «Зомби-оборона» ===== */
+.z-hud { display: none; }
+body.zmode .z-hud { display: flex; flex-direction: column; align-items: center; gap: 6px; position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%); width: min(78vw, 420px); pointer-events: none; z-index: 3; }
+body.zmode .hud-top, body.zmode #minimap, body.zmode .chip.kd, body.zmode #feed { display: none !important; }
+.z-top { display: flex; align-items: baseline; gap: 10px; }
+.z-top b { font: 400 26px 'Russo One', sans-serif; color: #fff; letter-spacing: .04em; text-shadow: 0 2px 0 #000, 0 0 18px rgba(120,255,120,.35); }
+.z-top span { font: 600 13px Inter, sans-serif; color: #cfe8c0; text-shadow: 0 1px 2px #000; }
+.z-bar { position: relative; width: 100%; height: 22px; border-radius: 11px; background: rgba(10,12,16,.72); border: 1px solid rgba(255,255,255,.18); overflow: hidden; }
+.z-bar i { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(90deg, #8a5a2b, #d79a4a); transition: width .25s; }
+.z-bar.low i { background: linear-gradient(90deg, #8a2b2b, #e0533a); }
+.z-bar span { position: relative; display: block; text-align: center; font: 700 12px/22px Inter, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+.z-bar.broken { border-color: #ff4a3a; animation: zpulse .6s infinite alternate; }
+.z-bar.hit { animation: zshake .25s; }
+@keyframes zshake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes zpulse { to { box-shadow: 0 0 16px #ff4a3a; } }
+.z-stats { display: flex; gap: 14px; font: 700 14px Inter, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+.z-stats .c b { color: #ffc845; }
+.z-modal .sheet { text-align: center; }
+.zcards { display: grid; gap: 10px; margin-top: 10px; }
+.zcard { display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto; align-items: center; text-align: left; gap: 2px 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255,200,90,.35); background: linear-gradient(160deg, rgba(60,46,30,.95), rgba(28,24,30,.95)); color: #fff; min-height: 64px; animation: cardPop .35s both; }
+.zcard:nth-child(2) { animation-delay: .07s; } .zcard:nth-child(3) { animation-delay: .14s; }
+.zcard i { grid-row: span 2; font-style: normal; font-size: 30px; text-align: center; }
+.zcard b { font: 700 15px Inter, sans-serif; }
+.zcard small { color: #e0c48c; font-size: 12px; }
+.zcard:active { transform: scale(.97); }
+.z-res { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 16px; }
+.z-res div { background: rgba(0,0,0,.3); border-radius: 12px; padding: 8px 4px; }
+.z-res small { display: block; font-size: 11px; color: #bbb; text-transform: uppercase; }
+.z-res b { font: 400 24px 'Russo One', sans-serif; color: #fff; }
+.z-record { color: #ffc845; font-weight: 800; margin: 4px 0; }
+#zOver .sheet button { width: 100%; margin-top: 8px; }
+body.zmode .hud-right .chip.money { display: none; }
+body.zmode .z-hud { width: min(64vw, 420px); }
+body.zmode .row.bots, body.zmode .row:has(.mapsSeg), body.zmode .map-arrow, body.zmode #mapPrev, body.zmode #mapNextBtn { display: none !important; }

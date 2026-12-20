@@ -351,6 +351,9 @@ export class UI {
 
 
   // ===== Профиль, покупки, матч =====
+  /** рекорд «Зомби-обороны» (номер волны) */
+  private get zbest(): number { return this.profile?.zbest ?? 0; }
+
   setProfile(p: Profile): void {
     const first = !this.profile;
     this.profile = p;
@@ -398,12 +401,13 @@ export class UI {
     ($('botsPlus') as HTMLButtonElement).disabled = m.bots >= 8;
     const nm = m.nextMode ?? m.modeId ?? 'dm';
     document.querySelectorAll<HTMLElement>('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === nm));
+    if (m.modeId === 'zombie') $('mapNext').textContent = '';
     if (nm !== m.modeId) $('mapNext').textContent += ` · режим: ${nm === 'bomb' ? 'Бомба' : nm === 'team' ? 'Команды' : 'Все на всех'}`;
     $('hudMap').textContent = map ? `${map.name} · ${m.mode}` : '';
     const playing = m.phase === 'play';
     ($('btnPlay') as HTMLButtonElement).disabled = !playing;
     $('playHint').textContent = !playing ? 'Идёт подведение итогов…'
-      : m.modeId === 'bomb' ? `Бомба · до ${m.winRounds ?? 5} побед` : `${m.mode} · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин`;
+      : m.modeId === 'zombie' ? `Волны зомби · рекорд: волна ${this.zbest}` : m.modeId === 'bomb' ? `Бомба · до ${m.winRounds ?? 5} побед` : `${m.mode} · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин`;
     if (map) this.drawMapThumb(map);
   }
 

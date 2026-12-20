@@ -12,8 +12,9 @@
   <script src="/shared/mapgen.js"></script>
   <!-- ядро игры: в одиночной игре (APK без интернета) мир и боты считаются прямо на телефоне -->
   <script src="/shared/game-core.js"></script>
-  <script type="module" crossorigin src="./assets/index-D8QUY2tn.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BhB7d5mS.css">
+  <script src="/shared/zombie-core.js"></script>
+  <script type="module" crossorigin src="./assets/index-BStK5yw-.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BvF0HFdz.css">
 </head>
 <body>
   <div id="view"></div>
@@ -62,17 +63,17 @@
           <span>Карты</span>
           <div class="seg mini mapsSeg"><button data-maps="fixed" data-sfx>Постоянные</button><button data-maps="random" data-sfx>🎲 Случайная</button></div>
         </div>
-        <div class="row cam">
+        <div class="row cam" hidden>
           <span>Управление</span>
           <div class="seg mini schemeSeg"><button data-scheme="classic" data-sfx>Авто</button><button data-scheme="tps" data-sfx>Шутер</button></div>
         </div>
-        <div class="row cam camRow">
+        <div class="row cam camRow" hidden>
           <span>Камера</span>
           <div class="seg mini camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>Сзади</button><button data-cam="fps" data-sfx title="Вид от первого лица">1-е лицо</button></div>
         </div>
         <div class="row cam">
           <span>Режим</span>
-          <div class="seg mini modeSeg"><button data-mode="dm" data-sfx title="Все на всех">Все</button><button data-mode="team" data-sfx>Команды</button><button data-mode="bomb" data-sfx title="Закладка бомбы, раунды">Бомба</button></div>
+          <div class="seg mini modeSeg"><button data-mode="dm" data-sfx title="Все на всех">Все</button><button data-mode="team" data-sfx>Команды</button><button data-mode="bomb" data-sfx title="Закладка бомбы, раунды">Бомба</button><button data-mode="zombie" data-sfx title="Оборона от волн зомби, без интернета">🧟 Зомби</button></div>
         </div>
         <div class="row bots">
           <span>Боты</span>
@@ -88,6 +89,29 @@
       </main>
     </div>
     <p class="status" id="status"></p>
+  </section>
+
+  <!-- «Зомби-оборона»: выбор улучшения между волнами и конец забега -->
+  <section id="zCards" class="modal z-modal">
+    <div class="sheet">
+      <h2 id="zCardsTitle">Волна отбита!</h2>
+      <p class="hint">Выбери одно улучшение — оно действует до конца забега</p>
+      <div class="zcards" id="zCardsList"></div>
+    </div>
+  </section>
+  <section id="zOver" class="modal z-modal">
+    <div class="sheet">
+      <h2 id="zOverTitle">Баррикада пала</h2>
+      <p class="z-record" id="zOverRecord" hidden>🏆 Новый рекорд!</p>
+      <div class="z-res">
+        <div><small>Волна</small><b id="zOverWave">0</b></div>
+        <div><small>Рекорд</small><b id="zOverBest">0</b></div>
+        <div><small>Зомби</small><b id="zOverKills">0</b></div>
+        <div><small>Монеты</small><b id="zOverCoins">0</b></div>
+      </div>
+      <button class="primary" id="zRetry" data-sfx>Ещё раз</button>
+      <button class="ghost" id="zMenu" data-sfx>В меню (магазин)</button>
+    </div>
   </section>
 
   <!-- Выбор карты: постоянные и случайные -->
@@ -117,10 +141,10 @@
           <button data-q="auto" data-sfx>Авто</button><button data-q="low" data-sfx>Низкая</button><button data-q="medium" data-sfx>Средняя</button><button data-q="high" data-sfx>Высокая</button><button data-q="ultra" data-sfx>Ультра</button>
         </div>
       </label>
-      <label class="field"><span>Камера</span>
+      <label class="field" hidden><span>Камера</span>
         <div class="seg camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной</button><button data-cam="fps" data-sfx>От первого лица</button></div>
       </label>
-      <label class="field"><span>Чувствительность свайпа (Шутер) <b id="sensV"></b></span><input type="range" id="sens" min="30" max="140" step="5" /></label>
+      <label class="field" hidden><span>Чувствительность свайпа (Шутер) <b id="sensV"></b></span><input type="range" id="sens" min="30" max="140" step="5" /></label>
       <label class="field"><span>Отдаление камеры <b id="zoomV"></b></span><input type="range" id="zoom" min="80" max="160" step="5" /></label>
       <label class="field"><span>Громкость <b id="volV"></b></span><input type="range" id="vol" min="0" max="100" /></label>
       <label class="field"><span>Атмосфера <b id="ambV"></b></span><input type="range" id="amb" min="0" max="100" /></label>
@@ -138,6 +162,12 @@
       <div class="score-bar" id="teamScore"><b class="sb t" id="tsT">0</b><div class="timer" id="timer">5:00</div><b class="sb ct" id="tsCT">0</b></div>
       <div class="sub" id="hudMap"></div>
       <div class="bomb-chip" id="bombChip" hidden></div>
+    </div>
+    <!-- «Зомби-оборона»: волна, баррикада, счёт -->
+    <div class="z-hud" id="zHud">
+      <div class="z-top"><b id="zWave"></b><span id="zLeft"></span></div>
+      <div class="z-bar" id="zBar"><i id="zBarFill"></i><span>🧱 Баррикада <b id="zBarText"></b></span></div>
+      <div class="z-stats"><span>🧟 <b id="zKills">0</b></span><span class="c">₵ <b id="zCoins">0</b></span></div>
     </div>
     <div class="hud-right">
       <div class="chip money"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffc845"/></svg><b id="hudMoney">0</b></div>

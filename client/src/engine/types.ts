@@ -59,14 +59,16 @@ export interface Socket {
   emit(event: string, ...args: unknown[]): void;
 }
 
-export interface Profile { name: string; money: number; kills: number; deaths: number; matches: number; wins: number }
+export interface Profile { name: string; money: number; kills: number; deaths: number; matches: number; wins: number; zbest?: number }
 export interface Loadout { weapon: WeaponId; gear: GearId[] }
 export interface MatchResult { name: string; kills: number; deaths: number; color: string; bot: boolean; team?: string | null; }
 export interface MatchInfo {
   phase: 'play' | 'results'; endsAt: number; now: number; results: MatchResult[] | null;
   mode: string; map: string; nextMap: string; bots: number;
   /** 'dm' — все против всех, 'team' — Т против КТ, 'bomb' — закладка бомбы по раундам */
-  modeId: 'dm' | 'team' | 'bomb'; nextMode: 'dm' | 'team' | 'bomb';
+  modeId: 'dm' | 'team' | 'bomb' | 'zombie'; nextMode: 'dm' | 'team' | 'bomb' | 'zombie';
+  /** «Зомби-оборона»: карта улицы приходит вместе с матчем */
+  zmap?: MapDef;
   /** точки закладки A/B (только в «Бомбе») и сколько раундов нужно для победы */
   sites?: Record<string, number[]> | null; winRounds?: number;
   teams: { t: number; ct: number }; winTeam: 't' | 'ct' | 'draw' | null;
@@ -75,6 +77,8 @@ export interface NetPlayer {
   id: string; name: string; x: number; y: number; a: number; color: string;
   /** куда смотрит тело (направление взгляда игрока); a — куда направлено оружие */
   v?: number; hp: number; mhp: number;
+  /** «Зомби-оборона»: вид зомби и масштаб модели */
+  zk?: string; s?: number;
   alive: boolean; sh: boolean; w: WeaponId; k: number; d: number; bot: boolean; hit: boolean; rs: number; g: GearId[];
   /** команда в командном режиме: 't', 'ct' или '' */
   tm: string;
@@ -94,6 +98,8 @@ export type NetEvent =
   | { t: 'kill'; p: string }
   | { t: 'portal'; p: string; x: number; y: number }
   | { t: 'reload'; p: string; x: number; y: number }
+  | { t: 'zwave'; n: number; boss: boolean } | { t: 'zclear'; n: number; bonus: number } | { t: 'zup'; id: string } | { t: 'zover'; n: number }
+  | { t: 'zbar'; x: number; y: number } | { t: 'zbreak' } | { t: 'zboom'; x: number; y: number; r: number }
   | { t: 'round'; n: number } | { t: 'go' } | { t: 'drop' } | { t: 'pickupBomb'; p: string }
   | { t: 'planting' | 'defusing'; x: number; y: number }
   | { t: 'plant'; x: number; y: number; site: string } | { t: 'defuse'; x: number; y: number } | { t: 'boom'; x: number; y: number }
@@ -107,7 +113,10 @@ export interface NetState {
   feed: string[]; online: number; events: NetEvent[];
   teams: { t: number; ct: number } | null;
   bomb?: NetBomb | null; round?: NetRound | null;
+  zw?: ZState;
 }
+export interface ZChoice { id: string; title: string; icon: string; lvl: number }
+export interface ZState { wave: number; phase: 'idle' | 'ready' | 'fight' | 'choose' | 'over'; left: number; bar: number; barMax: number; kills: number; coins: number; choices: ZChoice[]; readyIn: number; barY: number; best: number; ups: Record<string, number> }
 
 /** Масштаб: 20 пикселей карты = 1 метр в 3D. */
 export const PX = 1 / 20;

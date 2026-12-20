@@ -18,17 +18,18 @@ import type { QualityPreset } from '../engine/Quality';
 
 export interface Grade { shadows: string; highlights: string; saturation: number; contrast: number; warmth: number }
 export const GRADES: Record<string, Grade> = {
-  sklad: { shadows: '#3a2e4f', highlights: '#ffd9a0', saturation: 1.08, contrast: 1.06, warmth: 0.04 },
+  sklad: { shadows: '#26303f', highlights: '#fff6e8', saturation: 1.06, contrast: 1.08, warmth: 0.0 },
   oasis: { shadows: '#3d2f5a', highlights: '#ffc890', saturation: 1.12, contrast: 1.05, warmth: 0.06 },
   zavod: { shadows: '#1f2d4a', highlights: '#ffb37a', saturation: 1.0, contrast: 1.1, warmth: -0.02 },
-  ballast: { shadows: '#40304a', highlights: '#ffd08a', saturation: 1.1, contrast: 1.07, warmth: 0.07 },
-  ballast2: { shadows: '#3c3050', highlights: '#ffd49a', saturation: 1.1, contrast: 1.08, warmth: 0.05 },
-  asphalt: { shadows: '#2c3044', highlights: '#ffc98e', saturation: 1.0, contrast: 1.1, warmth: 0.02 },
+  ballast: { shadows: '#26303f', highlights: '#fff6e8', saturation: 1.06, contrast: 1.08, warmth: 0.0 },
+  ballast2: { shadows: '#26303f', highlights: '#fff6e8', saturation: 1.06, contrast: 1.08, warmth: 0.0 },
+  asphalt: { shadows: '#26303f', highlights: '#fff6e8', saturation: 1.06, contrast: 1.08, warmth: 0.0 },
   gen_jungle: { shadows: '#1e3a2a', highlights: '#f0f0b0', saturation: 1.18, contrast: 1.06, warmth: 0.02 },
   gen_desert: { shadows: '#4a3050', highlights: '#ffd8a0', saturation: 1.1, contrast: 1.08, warmth: 0.08 },
   gen_arctic: { shadows: '#2a3a5a', highlights: '#f0f6ff', saturation: 0.9, contrast: 1.05, warmth: -0.06 },
   gen_moon: { shadows: '#101018', highlights: '#f4f4ff', saturation: 0.55, contrast: 1.2, warmth: -0.02 },
   gen_mars: { shadows: '#3a1e24', highlights: '#ffc8a0', saturation: 1.1, contrast: 1.1, warmth: 0.1 },
+  zstreet: { shadows: '#101a30', highlights: '#ffc890', saturation: 1.05, contrast: 1.14, warmth: 0.02 },
   gen_building: { shadows: '#2a3040', highlights: '#fff2dc', saturation: 0.98, contrast: 1.05, warmth: 0.01 },
 };
 
@@ -65,8 +66,8 @@ const FinalShader = {
     uUseFov: { value: 0 },
     uRes: { value: new THREE.Vector2(1, 1) },
     uTime: { value: 0 },
-    uVignette: { value: 0.32 },
-    uGrain: { value: 0.045 },
+    uVignette: { value: 0.22 },
+    uGrain: { value: 0.018 },
     uCA: { value: 0.0015 },
     uDamage: { value: 0 },
     uTilt: { value: 1 },
@@ -152,7 +153,7 @@ export class PostFX {
     this.lut = new LUTPass({ intensity: 1 });
     this.composer.addPass(this.lut);
     this.final = new ShaderPass(FinalShader);
-    this.final.uniforms.uCA.value = q.chromatic ? 0.0015 : 0;
+    this.final.uniforms.uCA.value = q.chromatic ? 0.0006 : 0;   // чуть-чуть, иначе «радужные» края портят картинку
     this.final.uniforms.uTilt.value = q.name === 'low' ? 0 : 1;
     this.composer.addPass(this.final);
     if (q.smaa) this.composer.addPass(new SMAAPass());

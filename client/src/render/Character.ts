@@ -64,6 +64,10 @@ export class Character {
   /** «живой» корпус: опережение при повороте и лёгкое покачивание влево-вправо */
   private torsoLead = 0;
   private t = Math.random() * 10;
+  /** зомби: серо-зелёная кожа, сутулая походка, руки вперёд, без жилета и таблички с именем */
+  zombie = false;
+  private zScale = 1;
+  private maxHpSeen = 0;
 
   constructor(readonly id: string, name: string, readonly color: string, outline: boolean, isMe: boolean) {
     this.rig = createSoldier(color);
@@ -111,6 +115,7 @@ export class Character {
 
   /** Новые данные с сервера. */
   sync(p: NetPlayer): void {
+    if (p.zk && !this.zombie) this.makeZombie(p.zk, p.s ?? 1);
     this.target.set(p.x * PX, 0, p.y * PX);
     // тело смотрит туда, куда направил игрок (v), корпус с оружием — к цели (a)
     const body = p.v ?? p.a;
@@ -120,12 +125,36 @@ export class Character {
     if (!p.alive && this.alive) this.die();
     if (p.alive && this.pos.distanceTo(this.target) > 6) this.pos.copy(this.target); // телепорт
     this.setWeapon(p.w);
-    this.helmet.visible = p.g.includes('helmet');
-    this.medkit.visible = p.g.includes('medkit');
-    this.rig.materials.dark.color.set(p.g.includes('boots') ? '#5a4632' : '#2a2622');
+    if (!this.zombie) {
+      this.helmet.visible = p.g.includes('helmet');
+      this.medkit.visible = p.g.includes('medkit');
+      this.rig.materials.dark.color.set(p.g.includes('boots') ? '#5a4632' : '#2a2622');
+    }
     if (p.hit) this.u.uFlash.value = 1;
     this.u.uShield.value = p.sh ? 1 : 0;
+    this.maxHpSeen = Math.max(this.maxHpSeen, p.mhp);
     if (p.hp !== this.lastHp) { this.lastHp = p.hp; drawHp(this.hpCanvas, p.hp / p.mhp); (this.hpBar.material.map as THREE.Texture).needsUpdate = true; }
+  }
+
+  private makeZombie(kind: string, scale: number): void {
+    this.zombie = true; this.zScale = scale;
+    const m = this.rig.materials;
+    m.skin.color.set(kind === 'boss' ? '#8f9b6e' : kind === 'brute' ? '#7d8a6a' : '#9aa77e');
+    m.skin.roughness = 0.9;
+    // ночью зомби должны читаться: лёгкое мертвенное свечение кожи
+    m.skin.emissive.set('#3d5a22'); m.skin.emissiveIntensity = 0.55;
+    m.uniform.emissive.set('#1c2414'); m.uniform.emissiveIntensity = 0.4;
+    m.vest.color.set(kind === 'runner' ? '#3b3a36' : '#4a3f35');
+    m.gear.color.set('#3a332b');
+    m.dark.color.set('#231d18');
+    this.helmet.visible = false; this.medkit.visible = false;
+    this.rig.mesh.scale.setScalar(1.2 * scale);
+    this.tag.visible = false;
+    this.hpBar.scale.set(0.9 * Math.min(1.6, scale), 0.11, 1);
+    this.hpBar.position.y = 2.3 * scale;
+    // бегуны шагают быстрее, громилы и мясник — медленно и тяжело
+    const ts = kind === 'runner' ? 1.25 : kind === 'brute' || kind === 'boss' ? 0.7 : 0.85;
+    this.act.walk.timeScale = ts; this.act.run.timeScale = ts;
   }
 
   private setWeapon(id: WeaponId): void {
@@ -234,6 +263,16 @@ export class Character {
       // корпус наклоняется целиком, таз — чуть-чуть (чтобы ноги не отрывались от земли)
       this.rig.bones.spine.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.leanFwd, 0, this.leanSide)));
       this.rig.bones.hips.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, this.leanSide * 0.3)));
+      if (this.zombie) {
+        // сутулость, голова набок, руки вытянуты вперёд и покачиваются
+        const sw = Math.sin(this.t * 3.1) * 0.12;
+        this.rig.bones.spine.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.38, 0, sw * 0.5)));
+        this.rig.bones.neck.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, 0, 0.35)));
+        const armR = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.25 + sw, 0, 0));
+        const armL = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.15 - sw, 0, 0));
+        this.rig.bones['upperArm.R'].quaternion.multiply(armR);
+        this.rig.bones['upperArm.L'].quaternion.multiply(armL);
+      }
       // спринт: оружие опускается и уходит поперёк груди, руки ниже
       const ready = wRun * (this.fireT > 0 || Math.abs(this.aimYaw) > 0.15 ? 0 : 1);
       this.lowReady += (ready - this.lowReady) * Math.min(1, dt * 8);
@@ -250,7 +289,8 @@ export class Character {
       if (this.deadT > 1.7) this.root.visible = false;
     }
     this.u.uFlash.value = Math.max(0, this.u.uFlash.value - dt * 8);
-    this.tag.visible = this.hpBar.visible = this.alive;
+    this.tag.visible = this.alive && !this.zombie;
+    this.hpBar.visible = this.alive && (!this.zombie || this.lastHp < this.maxHpSeen);
     // табличка всегда «лицом» к камере (Sprite), чуть прозрачнее вдали
     void camera;
   }

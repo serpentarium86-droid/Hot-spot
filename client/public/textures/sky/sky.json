@@ -1,0 +1,30 @@
+{
+ "cumulus": {
+  "file": "textures/sky/cumulus.jpg",
+  "sunU": 0.5949,
+  "horizon": "#97a0b4",
+  "top": "#8a97b3",
+  "src": "kloofendal_48d_partly_cloudy_puresky"
+ },
+ "afternoon": {
+  "file": "textures/sky/afternoon.jpg",
+  "sunU": 0.6007,
+  "horizon": "#b2bbc1",
+  "top": "#657e9d",
+  "src": "qwantani_late_afternoon_puresky"
+ },
+ "sunset": {
+  "file": "textures/sky/sunset.jpg",
+  "sunU": 0.603,
+  "horizon": "#99a7b1",
+  "top": "#4f84b3",
+  "src": "industrial_sunset_02_puresky"
+ },
+ "overcast": {
+  "file": "textures/sky/overcast.jpg",
+  "sunU": 0.5867,
+  "horizon": "#888d97",
+  "top": "#97a1b2",
+  "src": "kloofendal_overcast_puresky"
+ }
+}

@@ -67,7 +67,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   // ---------- Препятствия ----------
   const rockGeoBig = makeRock(2, 5);
   const wallMat = cached('wall-' + map.wallColor, () => pbr('plaster', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.35) }));
-  const capMat = cached('cap-' + map.wallColor, () => pbr('concrete', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.25) }));
+  const capMat = cached('cap-' + map.wallColor, () => pbr('plaster', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.25) }));
   for (const o of map.walls) buildObstacle(o);
 
   function buildObstacle(o: Obstacle): void {
@@ -306,7 +306,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
 
   // Бочки (на Заводе часть горит)
   const barrelMat = cached('barrel', () => pbr('corrugated', { color: '#3f5f7a', normalScale: 0.4 }));
-  const barrelSpots = mapId === 'zavod' ? 14 : mapId === 'sklad' ? 8 : gen ? (theme === 'desert' || theme === 'arctic' ? 3 : 0) : 3;
+  const barrelSpots = mapId === 'zstreet' ? 8 : mapId === 'zavod' ? 14 : mapId === 'sklad' ? 8 : gen ? (theme === 'desert' || theme === 'arctic' ? 3 : 0) : 3;
   for (let i = 0, tries = 0; i < barrelSpots && tries < 400; tries++) {
     const px = 3 + rnd() * (W - 6), pz = 3 + rnd() * (D - 6);
     // ставим бочки у стен: рядом с препятствием, но не внутри
@@ -315,7 +315,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
     batch.add(barrelMat, cylinder(0.32, 0.32, 0.95, 16, M.at(px, 0.475, pz)));
     batch.add(M_.steelDark, cylinder(0.335, 0.335, 0.05, 16, M.at(px, 0.3, pz)));
     batch.add(M_.steelDark, cylinder(0.335, 0.335, 0.05, 16, M.at(px, 0.7, pz)));
-    if (mapId === 'zavod' && i % 3 === 0) {
+    if ((mapId === 'zavod' && i % 3 === 0) || (mapId === 'zstreet' && i % 2 === 0)) {
       info.fires.push(new THREE.Vector3(px, 1.0, pz));
       if (q.pointLights) {
         const l = new THREE.PointLight('#ff8a3a', 6, 9, 1.6); l.position.set(px, 1.6, pz);
@@ -398,14 +398,13 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   }
 
   // Здание: потолок (виден только снизу — сверху, в меню, он прозрачен), лампы, окна
+  // v26: камера только сверху — потолок и плафоны не рисуем, остаётся свет ламп
   if (map.indoor) {
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2).translate(W / 2, WH + 0.02, D / 2), cached('ceiling', () => paint('#e9e6df', 0.95)));
-    group.add(ceil);
     const panel = cached('ceil-lamp', () => new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff4e0', emissiveIntensity: 2.5 }));
     let lights = 0;
     for (let px = 3; px < W - 2; px += 5) for (let pz = 3; pz < D - 2; pz += 5) {
       if (solid(px, pz, 0.6)) continue;
-      batch.add(panel, bevelBox(1.2, 0.05, 0.4, px, WH - 0.05, pz, 0.01));
+      void panel;
       if (q.pointLights && lights < 10 && rnd() < 0.12) { const l = new THREE.PointLight('#fff1d8', 5, 10, 1.5); l.position.set(px, WH - 0.4, pz); group.add(l); info.flickerLights.push({ light: l, base: 5, phase: -1 }); lights++; }
     }
   }

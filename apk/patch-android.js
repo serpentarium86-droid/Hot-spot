@@ -48,4 +48,11 @@ if (fs.existsSync(act)) {
     fs.writeFileSync(act, a);
   }
 }
+// 4) игра вертикальная: экран не поворачивается
+const manifest = path.join(root, 'android/app/src/main/AndroidManifest.xml');
+let mf = fs.readFileSync(manifest, 'utf8');
+if (!mf.includes('screenOrientation')) {
+  mf = mf.replace(/<activity\b/, '<activity android:screenOrientation="portrait"');
+  fs.writeFileSync(manifest, mf);
+}
 console.log('android/ донастроен');

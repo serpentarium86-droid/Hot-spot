@@ -22,6 +22,8 @@ import { createWeapon } from '../assets/Weapons';
 import { createViewModel } from '../assets/WeaponsHD';
 import { audio } from '../audio/Audio';
 import { UI } from '../ui/UI';
+import { ZombieUI } from '../zombie/ZombieUI';
+import { setNetMode } from './ServerUrl';
 
 const tmpV = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -100,6 +102,9 @@ export class Game {
   private sitesKey = '';
   private nextBeep = 0;
   private nextKey = 0;
+  /** «Зомби-оборона» */
+  private zui!: ZombieUI;
+  private get zombie(): boolean { return this.match?.modeId === 'zombie'; }
 
   constructor(container: HTMLElement) {
     const { preset, auto } = loadQuality();
@@ -129,8 +134,7 @@ export class Game {
     patchFowTree(this.coins);
 
     this.input = new Input(this.renderer.domElement);
-    this.input.scheme = localStorage.getItem('scheme') === 'tps' ? 'tps' : 'classic';
-    if (this.input.scheme === 'tps') document.body.classList.add('scheme-tps');
+    this.input.scheme = 'classic';   // v26: остался только вид сверху и обычное управление
     this.rig.mode = this.camModeFor();
     this.bombLed = this.buildBomb();
     this.renderer.domElement.addEventListener('pointermove', (e) => {
@@ -145,13 +149,18 @@ export class Game {
       bots: (n) => this.net.emit('bots', n),
       quality: (q) => this.setQuality(q),
       stats: (on) => this.toggleStats(on),
-      leave: () => this.ui.show('menu'),
+      leave: () => { if (this.zombie) this.net.emit('zleave'); this.ui.show('menu'); },
       map: (id) => this.net.emit('map', id),
-      mode: (m) => this.net.emit('mode', m),
+      mode: (m) => this.switchMode(m),
       camera: (m) => { localStorage.setItem('cam', m); this.applyScheme(); },
       scheme: (sc) => { this.input.scheme = sc; localStorage.setItem('scheme', sc); this.applyScheme(); },
       sens: (v) => { this.lookSens = v; localStorage.setItem('lookSens', String(v)); },
       zoom: (z) => { this.rig.zoom = z; localStorage.setItem('camZoom', String(z)); },
+    });
+    this.zui = new ZombieUI({
+      pick: (i) => this.net.emit('zpick', i),
+      retry: () => { this.zui.reset(); this.net.emit('play'); },
+      menu: () => { this.net.emit('zleave'); this.ui.show('menu'); },
     });
     document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     // игра свёрнута, экран погас или пришёл звонок — глушим звук и отпускаем джойстики
@@ -161,7 +170,12 @@ export class Game {
     addEventListener('blur', () => { if (document.hidden) onHide(); });
 
     this.net = new Net({
-      welcome: (d) => { this.myId = d.id; this.onProfile(d.profile); this.onLoadout(d.loadout); this.onMatch(d.match); },
+      welcome: (d) => {
+        this.myId = d.id; this.onProfile(d.profile); this.onLoadout(d.loadout); this.onMatch(d.match);
+        // режим, выбранный до перезапуска (переход из «Зомби» в обычные режимы)
+        const pm = localStorage.getItem('pendingMode');
+        if (pm) { localStorage.removeItem('pendingMode'); this.net.emit('mode', pm); }
+      },
       profile: (p) => this.onProfile(p),
       loadout: (l) => this.onLoadout(l),
       match: (m) => this.onMatch(m),
@@ -195,7 +209,23 @@ export class Game {
   private onProfile(p: Profile): void { this.profile = p; this.ui.setProfile(p); }
   private onLoadout(l: Loadout): void { this.ui.setLoadout(l); }
 
+  /**
+   * Смена режима в меню. «Зомби-оборона» работает только без сервера и со своим ядром,
+   * поэтому переход в неё и обратно — через перезапуск страницы.
+   */
+  private switchMode(m: string): void {
+    if (m === 'zombie') {
+      if (this.zombie) return;
+      localStorage.setItem('zmode', '1'); setNetMode('offline');
+      location.reload(); return;
+    }
+    if (this.zombie) { localStorage.setItem('zmode', '0'); localStorage.setItem('pendingMode', m); location.reload(); return; }
+    this.net.emit('mode', m);
+  }
+
   private onMatch(m: MatchInfo): void {
+    if (m.zmap && !MAPS[m.map]) MAPS[m.map] = m.zmap;
+    this.zui.setActive(m.modeId === 'zombie');
     // случайные карты строим у себя по их id (тот же генератор, что на сервере)
     for (const id of [m.map, m.nextMap]) if (id?.startsWith('gen:') && !MAPS[id]) { const g = generateMap(id); if (g) MAPS[id] = g; }
     const prev = this.match;
@@ -237,6 +267,7 @@ export class Game {
     }
     for (const [id, c] of this.chars) if (!seen.has(id)) { c.dispose(); this.chars.delete(id); }
 
+    if (s.zw) this.zui.update(s.zw, (t, sub) => this.ui.banner(t, sub, 'info', 1800));
     this.tracers.set(s.bullets);
     this.syncLoot(s);
     for (const e of s.events) this.onEvent(e);
@@ -270,7 +301,7 @@ export class Game {
   /** Видит ли меня-игрок точку (пиксели карты). Вне боя видно всё. */
   private visible(x: number, y: number): boolean {
     const me = this.state?.players.find((p) => p.id === this.myId);
-    if (!me || !me.alive || !this.map || this.ui.screen !== 'game') return true;
+    if (!me || !me.alive || !this.map || this.ui.screen !== 'game' || this.zombie) return true;
     return canSee(this.map, me.x, me.y, viewOf(me), x, y);
   }
 
@@ -314,6 +345,23 @@ export class Game {
         }
         break;
       }
+      case 'zbar': {
+        const p = this.posOf(e, 0.9);
+        this.particles.sparks(p, 4, '#c8945a'); this.particles.dust(p, '#6a5640');
+        audio.ricochet(p);
+        break;
+      }
+      case 'zboom': {
+        const p = this.posOf(e, 0.8);
+        this.particles.embers(p); this.particles.sparks(p, 10, '#ffb347');
+        this.muzzleLight.position.copy(p); this.muzzleLight.intensity = 30;
+        break;
+      }
+      case 'zbreak':
+        this.rig.shake(0.8); this.ui.banner('БАРРИКАДА ПРОЛОМЛЕНА!', 'Зомби идут к тебе — отстреливайся!', 'streak', 2200);
+        audio.explosion(this.rig.focusPoint);
+        break;
+      case 'zup': audio.pickup(); break;
       case 'death': {
         const p = this.posOf(e, 0.6);
         if (this.visible(e.x, e.y)) { this.particles.sparks(p, 16, '#ff7a3a'); this.particles.dust(p); }
@@ -356,6 +404,7 @@ export class Game {
         this.onBombEvent(e);
         break;
       case 'kill':
+        if (e.p === this.myId && this.zombie) { this.ui.hitMarker(true); audio.hitMarker(); break; }
         if (e.p === this.myId) {
           const now = performance.now();
           this.streak = now - this.lastKillAt < 4500 ? this.streak + 1 : 1;
@@ -750,10 +799,7 @@ export class Game {
 
   /** Камера по настройкам: от первого лица — в любой схеме, в «шутере» иначе всегда за спиной. */
   private camModeFor(): CameraMode {
-    const cam = localStorage.getItem('cam');
-    if (cam === 'fps' || this.map?.indoor) return 'fps';
-    if (this.input.scheme === 'tps') return 'chase';
-    return cam === 'chase' ? 'chase' : 'top';
+    return 'top';   // v26: камеры «сзади» и «от первого лица» убраны
   }
 
   /** При переключении камеры: поворот «за спиной» берём с текущего направления бойца. */
@@ -795,7 +841,7 @@ export class Game {
         // враги вне поля зрения не видны (как в 2D-версии), умирающие догорают на месте
         // свои по команде видны всегда, враги — только в поле зрения
         const ally = !!meNet.tm && n.tm === meNet.tm;
-        c.root.visible = c.alive ? (ally || canSee(this.map!, meNet.x, meNet.y, viewOf(meNet), n.x, n.y)) : c.root.visible;
+        c.root.visible = c.alive ? (ally || this.zombie || canSee(this.map!, meNet.x, meNet.y, viewOf(meNet), n.x, n.y)) : c.root.visible;
       } else if (c.alive) c.root.visible = true;
       // от первого лица своего бойца не рисуем — видно только оружие в руках
       if (c.id === this.myId && inGame && this.rig.mode === 'fps' && c.alive) c.root.visible = false;
@@ -811,7 +857,11 @@ export class Game {
       const ally = st!.players.find((p) => p.alive && p.id !== this.myId && !!meNet.tm && p.tm === meNet.tm);
       if (ally) focus = this.chars.get(ally.id) ?? me;
     }
-    if (inGame && focus && focus !== me) {
+    if (inGame && me && this.zombie && this.map) {
+      // «Зомби-оборона»: камера сзади-сверху над баррикадой, смотрит вверх по улице
+      this.lastFocus.copy(me.pos);
+      this.rig.defense(rawDt, me.pos, this.map.w * PX);
+    } else if (inGame && focus && focus !== me) {
       this.lastFocus.copy(focus.pos);
       this.rig.update(rawDt, focus.pos, new THREE.Vector3(), false, this.rig.mode === 'top' ? null : focus.facing);
     } else if (inGame && me) {
@@ -864,8 +914,8 @@ export class Game {
     if (inGame && this.ui.coaching && this.input.sticks.move && this.input.sticks.aim) this.ui.coach(false);
 
     // туман войны и миникарта
-    if (inGame && meNet?.alive && this.map) this.fow.update(meNet.x, meNet.y, viewOf(meNet));
-    else if (!inGame) this.fow.disable();
+    if (inGame && meNet?.alive && this.map && !this.zombie) this.fow.update(meNet.x, meNet.y, viewOf(meNet));
+    else if (!inGame || this.zombie) this.fow.disable();
     if (inGame && st && this.map) {
       this.ui.hud(st, meNet, this.net.serverNow());
       this.ui.drawMinimap(this.map, meNet ?? null, this.fow.poly, st.players, st.boxes, this.myId,
@@ -897,6 +947,8 @@ export class Game {
     this.env.update(st?.phase === 'play' ? matchK : 0, this.rig.focusPoint);
     audio.setListener(this.rig.focusPoint);
 
+    // tilt-shift размытие только для вида сверху: от первого/третьего лица картинка должна быть чёткой
+    this.post.final.uniforms.uTilt.value = this.rig.mode === 'top' && this.quality.name !== 'low' ? 1 : 0;
     this.post.render(rawDt);
     this.renderer.autoClear = false;
     this.renderer.render(this.overlayScene, this.rig.camera);

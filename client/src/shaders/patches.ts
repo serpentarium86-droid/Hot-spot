@@ -192,3 +192,34 @@ export function createWaterMaterial(): THREE.ShaderMaterial {
       }`,
   });
 }
+
+/**
+ * Лужи после дождя: по мировым координатам XZ шум выбирает пятна, где поверхность
+ * темнее, почти зеркальная (отражает небо) и без рельефа. Для асфальта.
+ */
+export function patchPuddles(mat: THREE.MeshStandardMaterial, amount = 0.5): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uPuddle = { value: amount };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPudPos;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vPudPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vPudPos; uniform float uPuddle;
+        float pdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float pdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(pdH(i), pdH(i + vec2(1, 0)), f.x), mix(pdH(i + vec2(0, 1)), pdH(i + vec2(1, 1)), f.x), f.y); }
+        float pdF(vec2 p) { return pdN(p) * 0.55 + pdN(p * 2.1 + 7.3) * 0.3 + pdN(p * 4.7 + 3.1) * 0.15; }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float pdV = pdF(vPudPos.xz * 0.11);
+        float wet = smoothstep(0.6 - uPuddle * 0.12, 0.62 - uPuddle * 0.12, pdV);   // лужа
+        float damp = smoothstep(0.4, 0.54, pdV) * 0.6;                            // влажные края
+        roughnessFactor = mix(roughnessFactor, 0.35, damp);
+        roughnessFactor = mix(roughnessFactor, 0.03, wet);
+        diffuseColor.rgb *= mix(1.0, 0.5, max(wet, damp * 0.5));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, wet));`);
+  };
+  mat.customProgramCacheKey = () => 'puddles' + amount;
+}

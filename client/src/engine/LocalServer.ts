@@ -26,13 +26,19 @@ class Pipe {
 
 const PROFILES_KEY = 'offlineProfiles';
 
+/** Выбран режим «Зомби-оборона» (переключается в меню, работает только без сервера). */
+export function isZombieMode(): boolean { return localStorage.getItem('zmode') !== '0' && (localStorage.getItem('zmode') === '1' || isNativeApp()); }
+const isNativeApp = (): boolean => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+
 let started: { connect(): Socket } | null = null;
 
 /** Запускает ядро один раз и возвращает функцию подключения клиента. */
 function boot(): { connect(): Socket } {
   if (started) return started;
-  const createGame = (window as unknown as { createGame?: CreateGame }).createGame;
-  if (!createGame) throw new Error('нет shared/game-core.js');
+  const w = window as unknown as { createGame?: CreateGame; createZombieGame?: CreateGame };
+  // «Зомби-оборона» — своё ядро (shared/zombie-core.js), остальные режимы — общее с сервером
+  const createGame = isZombieMode() ? w.createZombieGame : w.createGame;
+  if (!createGame) throw new Error('нет ядра игры в shared/');
   const clients = new Map<string, Pipe>();   // то, что слушает клиент
   let onConn: ((s: ServerSide) => void) | null = null;
   const io: CoreIO = {

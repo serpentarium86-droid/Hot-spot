@@ -10,6 +10,7 @@ import { bakeAll, tex, TEXTURE_NAMES } from './assets/Textures';
 import { GEAR_ICONS, WEAPON_ICONS } from './ui/icons';
 import { loadQuality } from './engine/Quality';
 import { Game } from './engine/Game';
+import { preloadSkies } from './render/Environment';
 
 const bar = document.getElementById('loadBar') as HTMLElement;
 const text = document.getElementById('loadText') as HTMLElement;
@@ -21,6 +22,7 @@ async function boot(): Promise<void> {
     return;
   }
   // размер текстур зависит от качества: телефонам хватает 256², компьютерам — 512²
+  preloadSkies();
   const q = loadQuality().preset;
   const size = q.name === 'low' ? 128 : q.name === 'medium' ? 256 : 512;
   // фото-текстуры (1K): на слабых пресетах уменьшаем до 512², чтобы влезть в видеопамять телефона
