@@ -135,6 +135,7 @@ export class Game {
 
     this.ui = new UI({
       play: () => { audio.unlock(); this.net.emit('play'); },
+      genMap: (theme) => this.net.emit('genMap', theme),
       buy: (item) => this.net.emit('buy', item),
       rename: (n) => this.net.rename(n),
       bots: (n) => this.net.emit('bots', n),
@@ -188,6 +189,8 @@ export class Game {
   private onLoadout(l: Loadout): void { this.ui.setLoadout(l); }
 
   private onMatch(m: MatchInfo): void {
+    // случайные карты строим у себя по их id (тот же генератор, что на сервере)
+    for (const id of [m.map, m.nextMap]) if (id?.startsWith('gen:') && !MAPS[id]) { const g = generateMap(id); if (g) MAPS[id] = g; }
     const prev = this.match;
     this.match = m;
     this.ui.setMatch(m);
@@ -330,6 +333,15 @@ export class Game {
         this.particles.pickup(this.posOf(e, 0.6));
         if (e.p === this.myId) { audio.pickup(); this.rig.shake(0.08); }
         break;
+      case 'portal':
+        if (e.p === this.myId) {
+          this.snapChase();
+          this.particles.pickup(this.posOf(e, 0.4));
+          audio.pickup();
+          const pt = this.map?.portals?.find((q) => Math.hypot(q.tx - e.x, q.ty - e.y) < 5);
+          if (pt) this.ui.banner(pt.label.replace(/ [↑↓]$/, '').toUpperCase(), 'Лестница', 'info', 1200);
+        }
+        break;
       case 'round': case 'go': case 'plant': case 'defuse': case 'boom': case 'roundEnd': case 'drop':
         this.onBombEvent(e);
         break;
@@ -426,11 +438,14 @@ export class Game {
         if (o instanceof THREE.PointLight) o.dispose();
       });
     }
+    for (const l of this.world?.labels ?? []) l.removeFromParent();
     this.world = buildWorld(map, id, this.quality);
+    for (const l of this.world.labels) this.overlayScene.add(l);
     patchFowTree(this.world.group);
     this.scene.add(this.world.group);
-    this.env.apply(id, this.quality);
-    this.post.setGrade(id);
+    const preset = map.preset ?? id;   // у случайных карт свет/цвет/звук — по теме
+    this.env.apply(preset, this.quality);
+    this.post.setGrade(preset);
     this.fow.setMap(map);
     this.particles.clear(); this.decals.clear();
     const spots = [
@@ -438,7 +453,9 @@ export class Game {
       ...this.world.fountains.map((p) => ({ kind: 'water' as const, pos: p })),
       ...this.world.machines.map((p) => ({ kind: 'machine' as const, pos: p })),
     ];
-    audio.setMap(id, spots);
+    audio.setMap(preset, spots);
+    // в здании (закрытое помещение) — всегда от первого лица
+    this.rig.mode = this.camModeFor();
     this.rig.update(0, new THREE.Vector3(map.w * PX / 2, 0, map.h * PX / 2), new THREE.Vector3(), true);
   }
 
@@ -716,7 +733,7 @@ export class Game {
   /** Камера по настройкам: от первого лица — в любой схеме, в «шутере» иначе всегда за спиной. */
   private camModeFor(): CameraMode {
     const cam = localStorage.getItem('cam');
-    if (cam === 'fps') return 'fps';
+    if (cam === 'fps' || this.map?.indoor) return 'fps';
     if (this.input.scheme === 'tps') return 'chase';
     return cam === 'chase' ? 'chase' : 'top';
   }

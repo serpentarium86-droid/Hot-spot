@@ -26,6 +26,13 @@ export const LIGHT_PRESETS: Record<string, LightPreset> = {
   ballast: { sunElevation: 44, sunAzimuth: 160, sunDrift: 14, sunColor: '#ffd49a', sunIntensity: 3.1, skyTop: '#4570a8', skyHorizon: '#f4c890', ground: '#c09460', hemiIntensity: 1.1, fogColor: '#eccb98', fogDensity: 0.005, exposure: 1.04 },
   ballast2: { sunElevation: 52, sunAzimuth: 145, sunDrift: 16, sunColor: '#ffe0b0', sunIntensity: 3.15, skyTop: '#3f6fa8', skyHorizon: '#f2d2a0', ground: '#bea070', hemiIntensity: 1.12, fogColor: '#e8d0a0', fogDensity: 0.005, exposure: 1.02 },
   asphalt: { sunElevation: 40, sunAzimuth: 210, sunDrift: 12, sunColor: '#ffcf9a', sunIntensity: 3.0, skyTop: '#3a5f96', skyHorizon: '#e8b88c', ground: '#6e6a66', hemiIntensity: 1.25, fogColor: '#c9b49a', fogDensity: 0.006, exposure: 1.15 },
+  // случайные карты: по теме
+  gen_jungle: { sunElevation: 55, sunAzimuth: 140, sunDrift: 10, sunColor: '#fff0c8', sunIntensity: 2.6, skyTop: '#5f8fb0', skyHorizon: '#cfe0c0', ground: '#4f6f3a', hemiIntensity: 1.3, fogColor: '#a9c4a0', fogDensity: 0.012, exposure: 1.05 },
+  gen_desert: { sunElevation: 62, sunAzimuth: 150, sunDrift: 18, sunColor: '#fff0d0', sunIntensity: 3.4, skyTop: '#3d78c0', skyHorizon: '#f6deb0', ground: '#d8b47a', hemiIntensity: 1.1, fogColor: '#f0d8a8', fogDensity: 0.005, exposure: 0.98 },
+  gen_arctic: { sunElevation: 18, sunAzimuth: 200, sunDrift: 6, sunColor: '#ffe6cc', sunIntensity: 2.4, skyTop: '#6e8fb8', skyHorizon: '#e8eef6', ground: '#dfe8f0', hemiIntensity: 1.5, fogColor: '#dde6ef', fogDensity: 0.011, exposure: 0.92 },
+  gen_moon: { sunElevation: 38, sunAzimuth: 120, sunDrift: 4, sunColor: '#ffffff', sunIntensity: 4.0, skyTop: '#000004', skyHorizon: '#14142a', ground: '#55555c', hemiIntensity: 0.9, fogColor: '#08080f', fogDensity: 0.001, exposure: 1.3 },
+  gen_mars: { sunElevation: 35, sunAzimuth: 160, sunDrift: 8, sunColor: '#ffd2a8', sunIntensity: 2.8, skyTop: '#b4775a', skyHorizon: '#e8b08a', ground: '#8a4a32', hemiIntensity: 1.1, fogColor: '#d49a78', fogDensity: 0.009, exposure: 1.05 },
+  gen_building: { sunElevation: 70, sunAzimuth: 150, sunDrift: 4, sunColor: '#fff4e4', sunIntensity: 1.6, skyTop: '#6a7f9c', skyHorizon: '#c8d0dc', ground: '#8a8680', hemiIntensity: 1.6, fogColor: '#8a8680', fogDensity: 0.0012, exposure: 1.1 },
 };
 
 export class Environment {

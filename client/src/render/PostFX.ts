@@ -24,6 +24,12 @@ export const GRADES: Record<string, Grade> = {
   ballast: { shadows: '#40304a', highlights: '#ffd08a', saturation: 1.1, contrast: 1.07, warmth: 0.07 },
   ballast2: { shadows: '#3c3050', highlights: '#ffd49a', saturation: 1.1, contrast: 1.08, warmth: 0.05 },
   asphalt: { shadows: '#2c3044', highlights: '#ffc98e', saturation: 1.0, contrast: 1.1, warmth: 0.02 },
+  gen_jungle: { shadows: '#1e3a2a', highlights: '#f0f0b0', saturation: 1.18, contrast: 1.06, warmth: 0.02 },
+  gen_desert: { shadows: '#4a3050', highlights: '#ffd8a0', saturation: 1.1, contrast: 1.08, warmth: 0.08 },
+  gen_arctic: { shadows: '#2a3a5a', highlights: '#f0f6ff', saturation: 0.9, contrast: 1.05, warmth: -0.06 },
+  gen_moon: { shadows: '#101018', highlights: '#f4f4ff', saturation: 0.55, contrast: 1.2, warmth: -0.02 },
+  gen_mars: { shadows: '#3a1e24', highlights: '#ffc8a0', saturation: 1.1, contrast: 1.1, warmth: 0.1 },
+  gen_building: { shadows: '#2a3040', highlights: '#fff2dc', saturation: 0.98, contrast: 1.05, warmth: 0.01 },
 };
 
 /** Процедурный 3D LUT 32³: split-toning, насыщенность, контраст, температура. */

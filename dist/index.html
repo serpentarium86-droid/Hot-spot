@@ -9,8 +9,9 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-DGYjfgpY.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-M_U_wQO8.css">
+  <script src="/shared/mapgen.js"></script>
+  <script type="module" crossorigin src="./assets/index-DW5vVBij.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DEWT3ult.css">
 </head>
 <body>
   <div id="view"></div>
@@ -56,6 +57,10 @@
           <button class="map-arrow r" id="mapNextBtn" data-sfx aria-label="Следующая карта">›</button>
         </div>
         <div class="row cam">
+          <span>Карты</span>
+          <div class="seg mini mapsSeg"><button data-maps="fixed" data-sfx>Постоянные</button><button data-maps="random" data-sfx>🎲 Случайная</button></div>
+        </div>
+        <div class="row cam">
           <span>Управление</span>
           <div class="seg mini schemeSeg"><button data-scheme="classic" data-sfx>Авто</button><button data-scheme="tps" data-sfx>Шутер</button></div>
         </div>
@@ -81,6 +86,17 @@
       </main>
     </div>
     <p class="status" id="status"></p>
+  </section>
+
+  <!-- Выбор карты: постоянные и случайные -->
+  <section id="mapSheet" class="modal">
+    <div class="sheet wide">
+      <h2>Выбор карты</h2>
+      <div class="seg mapTabs"><button data-mtab="fixed" data-sfx>Постоянные карты</button><button data-mtab="random" data-sfx>🎲 Случайная карта</button></div>
+      <p class="hint" id="mapSheetHint"></p>
+      <div class="map-grid" id="mapGrid"></div>
+      <button class="primary" id="btnCloseMaps" data-sfx>Закрыть</button>
+    </div>
   </section>
 
   <!-- Настройки -->

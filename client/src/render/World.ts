@@ -19,6 +19,8 @@ export interface WorldInfo {
   fountains: THREE.Vector3[];
   /** Станки: гул для звука. */
   machines: THREE.Vector3[];
+  /** Подписи (лестницы) — рисуются в оверлейной сцене поверх всего. */
+  labels: THREE.Object3D[];
 }
 
 const H = { wall: 2.2, house: 3.4, container: 2.6, machine: 1.6, crate: 1.1, fountain: 0.55 };
@@ -28,11 +30,18 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   const M_ = mats();
   const batch = new GeometryBatcher(25);
   const group = new THREE.Group();
-  const info: WorldInfo = { group, flickerLights: [], fires: [], fountains: [], machines: [] };
+  const info: WorldInfo = { group, flickerLights: [], fires: [], fountains: [], machines: [], labels: [] };
+  const theme = map.theme ?? '';
+  const WH = map.indoor ? 3.2 : H.wall;   // в здании стены до потолка
   const W = map.w * PX, D = map.h * PX;
 
   // ---------- Пол ----------
-  const floorMat: Record<string, THREE.Material> = { sand: M_.sand, darksand: M_.darksand, stone: M_.stone, concrete: M_.concrete, tiles: M_.tiles, asphalt: M_.asphalt, metal: M_.metal };
+  const floorMat: Record<string, THREE.Material> = { sand: M_.sand, darksand: M_.darksand, stone: M_.stone, concrete: M_.concrete, tiles: M_.tiles, asphalt: M_.asphalt, metal: M_.metal,
+    // покрытия случайных карт: те же текстуры, перекрашенные под тему
+    grass: cached('f-grass', () => pbr('darksand', { color: '#6f9e48' })), mud: cached('f-mud', () => pbr('darksand', { color: '#8a6a48' })),
+    snow: cached('f-snow', () => pbr('plaster', { color: '#f3f7ff', roughness: 0.9 })), ice: cached('f-ice', () => pbr('stone', { color: '#cfe9fa', roughness: 0.2 })),
+    regolith: cached('f-regolith', () => pbr('concrete', { color: '#a9a9ad' })), marsdust: cached('f-mars', () => pbr('sand', { color: '#e0805a' })),
+    office: cached('f-office', () => pbr('tiles', { color: '#dcd8d0' })), carpet: cached('f-carpet', () => pbr('fabric', { color: '#58627a' })) };
   const ground = new GeometryBatcher(25);
   map.floors.forEach((f, i) => {
     // разбиваем большой пол на плитки 10 м — чтобы работало отсечение по камере
@@ -52,10 +61,11 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   const groundGroup = ground.build({ castShadow: false, receiveShadow: true });
   group.add(groundGroup);
   // песок вокруг карты, чтобы край мира не был чёрной пустотой
-  const outer = new THREE.Mesh(boxProjectUV(new THREE.PlaneGeometry(W + 120, D + 120).rotateX(-Math.PI / 2).translate(W / 2, -0.05, D / 2)), mapId === 'zavod' ? M_.concrete : M_.sand);
+  const outer = new THREE.Mesh(boxProjectUV(new THREE.PlaneGeometry(W + 120, D + 120).rotateX(-Math.PI / 2).translate(W / 2, -0.05, D / 2)), map.generated ? floorMat[map.floors[0].type] : mapId === 'zavod' ? M_.concrete : M_.sand);
   outer.receiveShadow = true; group.add(outer);
 
   // ---------- Препятствия ----------
+  const rockGeoBig = makeRock(2, 5);
   const wallMat = cached('wall-' + map.wallColor, () => pbr('plaster', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.35) }));
   const capMat = cached('cap-' + map.wallColor, () => paint(new THREE.Color(map.wallColor).multiplyScalar(0.7), 0.9));
   for (const o of map.walls) buildObstacle(o);
@@ -64,8 +74,8 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
     const x = o.x * PX, z = o.y * PX, w = o.w * PX, d = o.h * PX, cx = x + w / 2, cz = z + d / 2;
     switch (o.type) {
       case 'wall': {
-        batch.add(wallMat, bevelBox(w, H.wall, d, cx, 0, cz, 0.06));
-        batch.add(capMat, bevelBox(w + 0.12, 0.14, d + 0.12, cx, H.wall, cz, 0.04));       // карниз
+        batch.add(wallMat, bevelBox(w, WH, d, cx, 0, cz, 0.06));
+        batch.add(capMat, bevelBox(w + 0.12, 0.14, d + 0.12, cx, WH, cz, 0.04));       // карниз
         // пилястры по длине стены
         const long = w > d, len = long ? w : d;
         for (let t = 2; t < len - 1; t += 4) batch.add(wallMat, bevelBox(long ? 0.3 : w + 0.12, H.wall - 0.1, long ? d + 0.12 : 0.3, long ? x + t : cx, 0, long ? cz : z + t, 0.04));
@@ -146,6 +156,90 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
         void rot;
         break;
       }
+      case 'tree': { // джунгли: толстый ствол, корни и крона высоко над головой
+        const r = Math.min(w, d) * 0.32;
+        const bark = cached('bark', () => pbr('wood', { color: '#6b5236', normalScale: 2 }));
+        const leaves = cached('jungle-leaf', () => { const m = paint('#3f7a32', 0.85); patchWind(m, 0.06); return m; });
+        batch.add(bark, cylinder(r * 0.8, r * 1.25, 5.2, 10, M.at(cx, 2.6, cz)));
+        for (let k = 0; k < 4; k++) { const a = k * 1.57 + rnd(); batch.add(bark, cylinder(0.08, r * 0.45, 1.1, 6, M.at(cx + Math.cos(a) * r, 0.3, cz + Math.sin(a) * r, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9))); }
+        for (let k = 0; k < 3; k++) {
+          const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3 + rnd() * 0.6, 1), leaves);
+          blob.position.set(cx + (rnd() - 0.5) * 1.6, 5.4 + rnd() * 0.9, cz + (rnd() - 0.5) * 1.6); blob.castShadow = true;
+          group.add(blob);
+        }
+        break;
+      }
+      case 'palm': {
+        const trunk = cached('palm-trunk', () => pbr('wood', { color: '#a08060', normalScale: 2 }));
+        const leaf = cached('palm-leaf', () => { const m = new THREE.MeshStandardMaterial({ color: '#4f7f36', side: THREE.DoubleSide, roughness: 0.7 }); patchWind(m, 0.12); return m; });
+        group.add(makePalm(cx, cz, rnd, trunk, leaf));
+        break;
+      }
+      case 'rock': { // валун: цвет по теме карты
+        const col = ({ moon: '#8d8d92', mars: '#a2553a', arctic: '#e6edf3', desert: '#b08a60', jungle: '#6b7358' } as Record<string, string>)[theme] ?? '#8a8070';
+        const mat = cached('rock-' + col, () => { const m = pbr('rock', { color: col }); patchTriplanar(m, 0.6); return m; });
+        const m = new THREE.Mesh(rockGeoBig, mat);
+        m.scale.set(w / 2 * 1.05, Math.min(w, d) * 0.45 + 0.3, d / 2 * 1.05); m.rotation.y = rnd() * 0.4;
+        m.position.set(cx, 0.15, cz); m.castShadow = m.receiveShadow = true;
+        group.add(m);
+        break;
+      }
+      case 'iceblock': { // полупрозрачный лёд
+        const ice = cached('iceblock', () => new THREE.MeshPhysicalMaterial({ color: '#bfe6ff', roughness: 0.12, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.88, emissive: '#2a6a9a', emissiveIntensity: 0.15 }));
+        const hgt = Math.max(w, d) > 4 ? 1.9 : 1.2 + rnd() * 0.8;
+        batch.add(ice, bevelBox(w, hgt, d, cx, 0, cz, 0.12));
+        batch.add(floorMat.snow, bevelBox(w * 0.9, 0.12, d * 0.9, cx, hgt, cz, 0.06));   // снежная шапка
+        break;
+      }
+      case 'ruin': { // руины: куски стены разной высоты
+        const stoneMat = cached('ruin-' + map.wallColor, () => pbr('stone', { color: map.wallColor }));
+        const long = w > d, len = long ? w : d, n = Math.max(1, Math.round(len / 1.6));
+        for (let k = 0; k < n; k++) {
+          const hgt = 1.2 + rnd() * 1.4, seg = len / n;
+          const px = long ? x + seg * (k + 0.5) : cx, pz = long ? cz : z + seg * (k + 0.5);
+          batch.add(stoneMat, bevelBox(long ? seg * 0.98 : w, hgt, long ? d : seg * 0.98, px, 0, pz, 0.08));
+        }
+        break;
+      }
+      case 'module': { // жилой модуль базы: лежащий цилиндр с окнами
+        const hull = cached('module-hull', () => pbr('steel', { color: '#e8e8ec', roughness: 0.45 }));
+        const win = cached('module-win', () => new THREE.MeshStandardMaterial({ color: '#111', emissive: '#9fd8ff', emissiveIntensity: 2.2 }));
+        const long = w > d, len = long ? w : d, r = (long ? d : w) / 2;
+        const rot = long ? M.at(cx, r, cz, 0, 0, Math.PI / 2) : M.at(cx, r, cz, Math.PI / 2, 0, 0);
+        batch.add(hull, cylinder(r, r, len - r * 0.4, 20, rot));
+        batch.add(M_.steelDark, bevelBox(long ? len * 0.9 : w * 0.6, 0.2, long ? d * 0.6 : len * 0.9, cx, 0, cz, 0.04));
+        for (let k = -2; k <= 2; k++) {
+          const off = k * len * 0.16;
+          batch.add(win, bevelBox(long ? 0.35 : 0.06, 0.25, long ? 0.06 : 0.35, cx + (long ? off : r * 0.98), r * 1.2, cz + (long ? r * 0.98 : off), 0.02));
+        }
+        if (q.pointLights && rnd() < 0.5) { const l = new THREE.PointLight('#9fd8ff', 4, 8, 1.6); l.position.set(cx, r * 2 + 0.6, cz); group.add(l); info.flickerLights.push({ light: l, base: 4, phase: -1 }); }
+        break;
+      }
+      case 'antenna': {
+        batch.add(M_.steelDark, cylinder(0.12, 0.2, 4.5, 8, M.at(cx, 2.25, cz)));
+        const dish = new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), cached('dish', () => paint('#e4e4e8', 0.4, 0.3)));
+        dish.material.side = THREE.DoubleSide;
+        dish.position.set(cx, 4.6, cz); dish.rotation.x = -0.9; dish.castShadow = true; group.add(dish);
+        break;
+      }
+      case 'desk': { // офисный стол с монитором — низкое укрытие
+        batch.add(M_.wood, bevelBox(w, 0.06, d, cx, 0.74, cz, 0.02));
+        batch.add(M_.steelDark, bevelBox(w * 0.96, 0.72, d * 0.1, cx, 0, cz + (w > d ? d * 0.4 : 0), 0.01));
+        batch.add(M_.steelDark, bevelBox(0.06, 0.72, d * 0.9, cx - w * 0.45, 0, cz, 0.01));
+        batch.add(M_.steelDark, bevelBox(0.06, 0.72, d * 0.9, cx + w * 0.45, 0, cz, 0.01));
+        const screen = cached('screen', () => new THREE.MeshStandardMaterial({ color: '#0b0f14', emissive: '#4a86c8', emissiveIntensity: 1.4 }));
+        batch.add(M_.steelDark, bevelBox(0.55, 0.36, 0.05, cx, 0.86, cz, 0.01));
+        batch.add(screen, bevelBox(0.5, 0.3, 0.02, cx, 0.89, cz + 0.03, 0.005));
+        break;
+      }
+      case 'cabinet': {
+        batch.add(cached('cabinet', () => pbr('steel', { color: '#7d8590' })), bevelBox(w, 1.9, d, cx, 0, cz, 0.03));
+        break;
+      }
+      case 'void': { // шахта между этажами — тёмный массив до потолка
+        batch.add(cached('void', () => paint('#1d1c22', 0.95)), bevelBox(w, WH + 0.2, d, cx, 0, cz, 0.02));
+        break;
+      }
       case 'machine': {
         batch.add(M_.steel, bevelBox(w, H.machine * 0.55, d, cx, 0, cz, 0.08));
         batch.add(M_.stripes, bevelBox(w + 0.02, 0.18, d + 0.02, cx, 0.05, cz, 0.01));
@@ -187,12 +281,13 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
     for (const f of map.floors) if (px >= f.x * PX && px <= (f.x + f.w) * PX && pz >= f.y * PX && pz <= (f.y + f.h) * PX) t = f.type;
     return t;
   };
-  const sandy = mapId !== 'zavod';
+  const sandy = mapId !== 'zavod' && theme !== 'building';
+  const gen = !!map.generated;
 
   // Камни вдоль внешних стен (LOD: ближе — детальнее)
   const rockMat = cached('rock-tri', () => { const m = pbr('rock'); patchTriplanar(m, 0.6); return m; });
   const rockGeo = [makeRock(3, 1), makeRock(1, 2)];
-  const rockCount = sandy ? 26 : 10;
+  const rockCount = theme === 'building' ? 0 : sandy ? 26 : 10;
   for (let i = 0; i < rockCount; i++) {
     const side = Math.floor(rnd() * 4), t = rnd();
     const px = side < 2 ? 2.4 + t * (W - 4.8) : side === 2 ? 2.6 + rnd() * 1.5 : W - 2.6 - rnd() * 1.5;
@@ -211,7 +306,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
 
   // Бочки (на Заводе часть горит)
   const barrelMat = cached('barrel', () => pbr('corrugated', { color: '#3f5f7a', normalScale: 0.4 }));
-  const barrelSpots = mapId === 'zavod' ? 14 : mapId === 'sklad' ? 8 : 3;
+  const barrelSpots = mapId === 'zavod' ? 14 : mapId === 'sklad' ? 8 : gen ? (theme === 'desert' || theme === 'arctic' ? 3 : 0) : 3;
   for (let i = 0, tries = 0; i < barrelSpots && tries < 400; tries++) {
     const px = 3 + rnd() * (W - 6), pz = 3 + rnd() * (D - 6);
     // ставим бочки у стен: рядом с препятствием, но не внутри
@@ -230,7 +325,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   }
 
   // Фонари
-  if (mapId !== 'oasis') {
+  if (mapId !== 'oasis' && !gen) {
     const lampHead = cached('lamp-head', () => new THREE.MeshStandardMaterial({ color: '#222', emissive: '#ffd9a0', emissiveIntensity: 4 }));
     for (let i = 0, tries = 0; i < 6 && tries < 300; tries++) {
       const px = 4 + rnd() * (W - 8), pz = 4 + rnd() * (D - 8);
@@ -255,23 +350,23 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   }
 
   // Трава: InstancedMesh с ветром
-  if (q.grass > 0 && sandy) {
+  if (q.grass > 0 && sandy && (!gen || theme === 'jungle' || theme === 'desert')) {
     const tuft = makeTuft();
     const gm = cached('grass', () => { const m = new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.9, vertexColors: false }); patchWind(m); return m; });
-    const count = Math.round((W * D / 100) * q.grass * (mapId === 'oasis' ? 1 : 0.5) / 10);
+    const count = Math.round((W * D / 100) * q.grass * (mapId === 'oasis' || theme === 'jungle' ? 1.2 : 0.5) / 10);
     const im = new THREE.InstancedMesh(tuft, gm, count);
     const dummy = new THREE.Object3D(), col = new THREE.Color();
     let n = 0;
     for (let tries = 0; n < count && tries < count * 6; tries++) {
       const px = 2.5 + rnd() * (W - 5), pz = 2.5 + rnd() * (D - 5);
       const ft = floorAt(px, pz);
-      if (ft !== 'sand' && ft !== 'darksand') continue;
+      if (ft !== 'sand' && ft !== 'darksand' && ft !== 'grass' && ft !== 'mud') continue;
       if (solid(px, pz, 0.4)) continue;
       // гуще у стен — так трава не мешает обзору в проходах
       if (!solid(px, pz, 3) && rnd() < 0.75) continue;
       dummy.position.set(px, 0, pz); dummy.rotation.y = rnd() * 6.28; const s = 0.6 + rnd() * 0.8; dummy.scale.set(s, s * (0.7 + rnd() * 0.6), s);
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix);
-      im.setColorAt(n, col.set(mapId === 'oasis' ? '#6f8f3a' : '#b0a05a').offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.15));
+      im.setColorAt(n, col.set(theme === 'jungle' ? '#4f8a30' : mapId === 'oasis' ? '#6f8f3a' : '#b0a05a').offsetHSL((rnd() - 0.5) * 0.06, 0, (rnd() - 0.5) * 0.15));
       n++;
     }
     im.count = n; im.receiveShadow = true;
@@ -290,6 +385,48 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
     const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s * (0.6 + rnd() * 0.5)).rotateX(-Math.PI / 2), stainMat);
     m.position.set(px, 0.03, pz); m.rotation.y = rnd() * 6; m.receiveShadow = true;
     group.add(m);
+  }
+
+  // Кратеры на Луне и Марсе — тёмные пятна-воронки на грунте
+  if (theme === 'moon' || theme === 'mars') {
+    const craterMat = cached('crater', () => new THREE.MeshStandardMaterial({ map: radialTexture('rgba(30,25,25,0.5)'), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4 }));
+    for (let i = 0; i < 14; i++) {
+      const px = 3 + rnd() * (W - 6), pz = 3 + rnd() * (D - 6), s2 = 3 + rnd() * 6;
+      const m = new THREE.Mesh(new THREE.CircleGeometry(s2, 24).rotateX(-Math.PI / 2), craterMat);
+      m.position.set(px, 0.025, pz); m.receiveShadow = true; group.add(m);
+    }
+  }
+
+  // Здание: потолок (виден только снизу — сверху, в меню, он прозрачен), лампы, окна
+  if (map.indoor) {
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2).translate(W / 2, WH + 0.02, D / 2), cached('ceiling', () => paint('#e9e6df', 0.95)));
+    group.add(ceil);
+    const panel = cached('ceil-lamp', () => new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff4e0', emissiveIntensity: 2.5 }));
+    let lights = 0;
+    for (let px = 3; px < W - 2; px += 5) for (let pz = 3; pz < D - 2; pz += 5) {
+      if (solid(px, pz, 0.6)) continue;
+      batch.add(panel, bevelBox(1.2, 0.05, 0.4, px, WH - 0.05, pz, 0.01));
+      if (q.pointLights && lights < 10 && rnd() < 0.12) { const l = new THREE.PointLight('#fff1d8', 5, 10, 1.5); l.position.set(px, WH - 0.4, pz); group.add(l); info.flickerLights.push({ light: l, base: 5, phase: -1 }); lights++; }
+    }
+  }
+
+  // Лестницы между этажами: светящаяся площадка, ступени и подпись над ней
+  for (const pt of map.portals ?? []) {
+    const px = pt.x * PX, pz = pt.y * PX;
+    const glow = cached('portal', () => new THREE.MeshStandardMaterial({ color: '#0d2a3a', emissive: '#4cc9ff', emissiveIntensity: 2.2, transparent: true, opacity: 0.9 }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 32).rotateX(-Math.PI / 2), glow);
+    ring.position.set(px, 0.04, pz); group.add(ring);
+    for (let k = 0; k < 4; k++) batch.add(M_.concrete, bevelBox(0.9, 0.12 + k * 0.12, 0.3, px + 1.5, 0, pz - 0.45 + k * 0.3, 0.02));
+    if (q.pointLights) { const l = new THREE.PointLight('#4cc9ff', 4, 5, 1.6); l.position.set(px, 1.2, pz); group.add(l); }
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const g = c.getContext('2d')!;
+    g.font = '700 30px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(pt.label, 128, 32);
+    g.fillStyle = '#9fe4ff'; g.fillText(pt.label, 128, 32);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false }));
+    sp.scale.set(2.4, 0.6, 1); sp.position.set(px, 2.3, pz);
+    info.labels.push(sp);
   }
 
   group.add(batch.build({ castShadow: true, receiveShadow: true }));

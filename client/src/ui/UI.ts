@@ -25,6 +25,8 @@ const TIPS = [
 
 export interface UIHandlers {
   play(): void;
+  /** сгенерировать случайную карту темы ('' — любая) */
+  genMap(theme: string): void;
   buy(item: string): void;
   rename(name: string): void;
   bots(n: number): void;
@@ -184,6 +186,32 @@ export class UI {
     });
 
     $('btnMenu').onclick = () => h.leave();
+    // выбор карты: «Постоянные» и «Случайная»
+    document.querySelector('.mapsSeg')!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-maps]');
+      if (b) this.openMaps(b.dataset.maps as 'fixed' | 'random');
+    });
+    document.querySelector('.mapTabs')!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mtab]');
+      if (b) this.openMaps(b.dataset.mtab as 'fixed' | 'random');
+    });
+    $('mapGrid').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.map-tile');
+      if (!b) return;
+      if (b.dataset.map) {
+        this.chosenMap = b.dataset.map;
+        $('mapPick').textContent = MAPS[b.dataset.map]?.name ?? '';
+        h.map(b.dataset.map);
+        this.toast(`Карта: ${MAPS[b.dataset.map].name}`);
+      } else {
+        const t = b.dataset.theme ?? '';
+        h.genMap(t);
+        this.toast(`Генерирую карту${t ? ': ' + MAP_THEMES[t].label : ''}…`);
+      }
+      this.openMaps(null);
+    });
+    $('btnCloseMaps').onclick = () => this.openMaps(null);
+    $('mapSheet').addEventListener('click', (e) => { if (e.target === $('mapSheet')) this.openMaps(null); });
     // кнопка «Заложить/Разминировать»: работает, пока палец на ней
     const act = $('actBtn');
     act.addEventListener('pointerdown', (e) => { e.preventDefault(); this.actHeld = true; act.setPointerCapture(e.pointerId); act.classList.add('held'); });
@@ -230,6 +258,25 @@ export class UI {
     if (!on) return;
     ind.style.width = `${on.offsetWidth}px`;
     ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  }
+
+  /** Окно выбора карты: постоянные карты списком, случайные — плитками тем. */
+  private openMaps(tab: 'fixed' | 'random' | null): void {
+    $('mapSheet').classList.toggle('show', !!tab);
+    if (!tab) return;
+    document.querySelectorAll<HTMLElement>('[data-mtab]').forEach((b) => b.classList.toggle('on', b.dataset.mtab === tab));
+    const grid = $('mapGrid');
+    const esc = (t: string): string => t.replace(/[<>&]/g, '');
+    if (tab === 'fixed') {
+      $('mapSheetHint').textContent = 'Карты, сделанные вручную. Нажми — и следующий бой пройдёт на ней.';
+      grid.innerHTML = MAP_ORDER.map((id) => `<button class="map-tile${this.match?.map === id ? ' on' : ''}" data-map="${id}" data-sfx><b>${esc(MAPS[id].name)}</b><small>${esc(MAPS[id].desc)}</small></button>`).join('');
+    } else {
+      $('mapSheetHint').textContent = 'Игра каждый раз строит новую карту. В здании бой идёт от первого лица, между этажами — лестницы.';
+      const icons: Record<string, string> = { jungle: '🌴', desert: '🏜️', arctic: '❄️', moon: '🌕', mars: '🪐', building: '🏢' };
+      const descs: Record<string, string> = { jungle: 'Деревья, руины храма', desert: 'Барханы, дома, пальмы', arctic: 'Снег, торосы, станция', moon: 'Валуны, база, чёрное небо', mars: 'Красные скалы, марсоходы', building: 'Этажи, кабинеты, коридоры' };
+      grid.innerHTML = `<button class="map-tile theme any" data-theme="" data-sfx><i>🎲</i><b>Любая</b><small>Сюрприз</small></button>` +
+        THEME_IDS.map((t) => `<button class="map-tile theme ${t}" data-theme="${t}" data-sfx><i>${icons[t]}</i><b>${MAP_THEMES[t].label}</b><small>${descs[t]}</small></button>`).join('');
+    }
   }
 
   private openSettings(on: boolean): void {
@@ -323,6 +370,8 @@ export class UI {
     $('mapPick').textContent = MAPS[this.chosenMap ?? m.map]?.name ?? '—';
     if (this.chosenMap) $('mapNext').textContent = `Следующая (выбрана): ${MAPS[this.chosenMap].name}`;
     $('hudMap').textContent = map ? `${map.name} · Deathmatch` : '';
+    const gen = m.map.startsWith('gen:');
+    document.querySelectorAll<HTMLElement>('[data-maps]').forEach((b) => b.classList.toggle('on', (b.dataset.maps === 'random') === gen));
     $('botsN').textContent = String(m.bots);
     ($('botsMinus') as HTMLButtonElement).disabled = m.bots <= 0;
     ($('botsPlus') as HTMLButtonElement).disabled = m.bots >= 8;
@@ -433,7 +482,8 @@ export class UI {
     g.clearRect(0, 0, c.width, c.height);
     g.save(); g.translate((c.width - map.w * s) / 2, (c.height - map.h * s) / 2); g.scale(s, s);
     g.fillStyle = '#c9a66b'; g.fillRect(0, 0, map.w, map.h);
-    const FC: Record<string, string> = { sand: '#d9b26f', darksand: '#b8915a', stone: '#9d9886', concrete: '#8e8f86', tiles: '#a88f74', asphalt: '#4e5258', metal: '#6b737a' };
+    const FC: Record<string, string> = { sand: '#d9b26f', darksand: '#b8915a', stone: '#9d9886', concrete: '#8e8f86', tiles: '#a88f74', asphalt: '#4e5258', metal: '#6b737a',
+      grass: '#5f8f3e', mud: '#7a5a3a', snow: '#eef3fa', ice: '#bfe0f5', regolith: '#9a9a9e', marsdust: '#c8673f', office: '#cfcac0', carpet: '#5a6478' };
     for (const f of map.floors) { g.fillStyle = FC[f.type] ?? '#999'; g.fillRect(f.x, f.y, f.w, f.h); }
     g.fillStyle = '#3a2e4f';
     for (const w of map.walls) g.fillRect(w.x, w.y, w.w, w.h);

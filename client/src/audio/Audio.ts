@@ -31,6 +31,12 @@ const ROOMS: Record<string, { decay: number; wet: number; damp: number }> = {
   ballast: { decay: 0.9, wet: 0.15, damp: 4500 },
   ballast2: { decay: 1.0, wet: 0.18, damp: 4000 },
   asphalt: { decay: 1.4, wet: 0.24, damp: 3200 },
+  gen_jungle: { decay: 0.8, wet: 0.14, damp: 3500 },
+  gen_desert: { decay: 0.6, wet: 0.1, damp: 5000 },
+  gen_arctic: { decay: 1.2, wet: 0.16, damp: 6000 },
+  gen_moon: { decay: 0.3, wet: 0.05, damp: 1800 },   // почти без эха — звук глухой, как через шлем
+  gen_mars: { decay: 0.7, wet: 0.12, damp: 2500 },
+  gen_building: { decay: 1.8, wet: 0.32, damp: 3000 },
 };
 
 export class GameAudio {

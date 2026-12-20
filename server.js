@@ -6,9 +6,13 @@ const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 const { MAPS, MAP_ORDER } = require('./shared/maps.js');
+const { generateMap, randomMapId } = require('./shared/mapgen.js');
+// карта по id: постоянная из maps.js или случайная «gen:<тема>:<число>»
+const getMap = (id) => (String(id).startsWith('gen:') ? generateMap(id) : MAPS[id]);
 // START_MAP=ballast — начать с конкретной карты (для проверки)
 let mapIndex = Math.max(0, MAP_ORDER.indexOf(process.env.START_MAP)) - 1;
 let MAP = MAPS[MAP_ORDER[0]];
+let mapId = MAP_ORDER[0];
 const C = require('./shared/config.js');
 
 const PORT = process.env.PORT || 3000;
@@ -89,7 +93,7 @@ let botTarget = Number(process.env.BOTS || 3); // сколько ботов де
 const newCoin = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot(COIN_R) });
 const newBox = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot(20), weapon: C.LOOT.weapons[Math.floor(Math.random() * C.LOOT.weapons.length)], readyAt: 0 });
 
-let chosenMap = null;          // карта, которую игрок выбрал в меню на следующий матч
+let chosenMap = String(process.env.START_MAP || '').startsWith('gen:') ? process.env.START_MAP : null; // карта, выбранная в меню на следующий матч
 // Режим: 'dm' — все против всех, 'team' — Т против КТ. Меняется из меню (как карта).
 let MODE = ['team', 'bomb'].includes(process.env.MODE) ? process.env.MODE : 'dm';
 const MODES = ['dm', 'team', 'bomb'];
@@ -108,11 +112,12 @@ function pickTeam(p) {
 }
 function startMatch() {
   // карты меняются по кругу каждый матч, если игрок не выбрал свою
-  mapIndex = chosenMap ? MAP_ORDER.indexOf(chosenMap) : (mapIndex + 1) % MAP_ORDER.length;
+  if (chosenMap && chosenMap.startsWith('gen:')) mapId = chosenMap;           // случайная карта — ротация не сдвигается
+  else { mapIndex = chosenMap ? MAP_ORDER.indexOf(chosenMap) : (mapIndex + 1) % MAP_ORDER.length; mapId = MAP_ORDER[mapIndex]; }
   chosenMap = null;
   if (chosenMode) { MODE = chosenMode; chosenMode = null; }
   teamScore.t = 0; teamScore.ct = 0;
-  MAP = MAPS[MAP_ORDER[mapIndex]];
+  MAP = getMap(mapId);
   match.phase = 'play';
   match.number++;
   match.endsAt = Date.now() + C.MATCH_SECONDS * 1000;
@@ -167,7 +172,7 @@ const matchInfo = () => ({
   mode: MODE_NAMES[MODE],
   sites: MODE === 'bomb' ? siteRects() : null, winRounds: C.BOMB.winRounds, modeId: MODE, nextMode: chosenMode || MODE,
   teams: { ...teamScore }, winTeam: match.phase === 'results' ? match.winTeam : null,
-  map: MAP_ORDER[mapIndex], nextMap: chosenMap || MAP_ORDER[(mapIndex + 1) % MAP_ORDER.length], bots: botTarget,
+  map: mapId, nextMap: chosenMap || MAP_ORDER[(mapIndex + 1) % MAP_ORDER.length], bots: botTarget,
 });
 
 // ===== Навигация ботов: сетка 40 px и поиск пути (BFS), чтобы боты обходили стены и доходили до точек =====
@@ -179,7 +184,10 @@ function buildNav() {
     const x = c * NAV + NAV / 2, y = r * NAV + NAV / 2;
     free[r * cols + c] = x > RADIUS && y > RADIUS && x < MAP.w - RADIUS && y < MAP.h - RADIUS && !hitsAnyWall(x, y, RADIUS + 2) ? 1 : 0;
   }
-  nav = { cols, rows, free };
+  // лестницы — «рёбра» графа: из клетки площадки можно попасть в клетку выхода
+  const portal = new Map();
+  for (const pt of MAP.portals || []) portal.set(Math.floor(pt.y / NAV) * cols + Math.floor(pt.x / NAV), Math.floor(pt.ty / NAV) * cols + Math.floor(pt.tx / NAV));
+  nav = { cols, rows, free, portal };
 }
 function navCell(x, y) {
   const { cols, rows, free } = nav;
@@ -199,6 +207,8 @@ function navPath(sx, sy, tx, ty) {
   const q = [s];
   for (let qi = 0; qi < q.length && prev[t] < 0; qi++) {
     const i = q[qi], r = Math.floor(i / cols), c = i % cols;
+    const pj = nav.portal.get(i);
+    if (pj !== undefined && free[pj] && prev[pj] < 0) { prev[pj] = i; q.push(pj); }
     for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const nr = r + dr, nc = c + dc;
       if (nr < 0 || nc < 0 || nr >= rows || nc >= cols) continue;
@@ -623,7 +633,16 @@ io.on('connection', (socket) => {
   // Выбор карты в меню. Если в бою сейчас никого из людей нет — новый матч начинается сразу на этой карте,
   // иначе она станет следующей.
   socket.on('map', (id) => {
-    if (!MAPS[id] || !MAP_ORDER.includes(id)) return;
+    if (!(MAP_ORDER.includes(id) || (String(id).startsWith('gen:') && getMap(id)))) return;
+    const humansInGame = Object.values(players).some((q) => !q.bot && q.inGame);
+    chosenMap = id;
+    if (!humansInGame && match.phase === 'play') startMatch();
+    else io.emit('match', matchInfo());
+  });
+
+  // «Случайная карта»: сервер придумывает новую карту выбранной темы (или любой) и запускает её
+  socket.on('genMap', (theme) => {
+    const id = randomMapId(String(theme || ''));
     const humansInGame = Object.values(players).some((q) => !q.bot && q.inGame);
     chosenMap = id;
     if (!humansInGame && match.phase === 'play') startMatch();
@@ -728,6 +747,17 @@ setInterval(() => {
     if (!hitsAnyWall(nx, p.y, RADIUS)) p.x = nx;
     const ny = p.y + p.dy * speed * dt;
     if (!hitsAnyWall(p.x, ny, RADIUS)) p.y = ny;
+    // лестницы между этажами (случайное здание): встал на площадку — перешёл на другой этаж
+    if (MAP.portals && MAP.portals.length && now >= (p.portalAt || 0)) {
+      for (const pt of MAP.portals) {
+        if (Math.hypot(pt.x - p.x, pt.y - p.y) < 26) {
+          p.x = pt.tx; p.y = pt.ty; p.portalAt = now + 1200;
+          if (p.ai) p.ai.repath = 0;
+          events.push({ t: 'portal', p: p.id, x: Math.round(pt.tx), y: Math.round(pt.ty) });
+          break;
+        }
+      }
+    }
     p.shield = Math.max(0, p.shield - dt);
     p.cooldown = Math.max(0, p.cooldown - dt);
 

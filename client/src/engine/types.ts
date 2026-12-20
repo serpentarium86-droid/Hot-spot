@@ -20,11 +20,16 @@ export interface GameConfig {
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper';
 export type GearId = 'helmet' | 'boots' | 'stabilizer' | 'medkit';
 
-export type ObstacleType = 'wall' | 'crate' | 'house' | 'container' | 'machine' | 'fountain' | 'car';
+export type ObstacleType = 'wall' | 'crate' | 'house' | 'container' | 'machine' | 'fountain' | 'car'
+  | 'tree' | 'palm' | 'rock' | 'iceblock' | 'ruin' | 'module' | 'antenna' | 'desk' | 'cabinet' | 'void';
 export interface Obstacle { x: number; y: number; w: number; h: number; type: ObstacleType; color?: string }
-export type FloorType = 'sand' | 'darksand' | 'stone' | 'concrete' | 'tiles' | 'asphalt' | 'metal';
+export type FloorType = 'sand' | 'darksand' | 'stone' | 'concrete' | 'tiles' | 'asphalt' | 'metal'
+  | 'grass' | 'mud' | 'snow' | 'ice' | 'regolith' | 'marsdust' | 'office' | 'carpet';
 export interface Floor { x: number; y: number; w: number; h: number; type: FloorType; stripes?: boolean }
-export interface MapDef { name: string; desc: string; w: number; h: number; wallColor: string; floors: Floor[]; walls: Obstacle[]; spawns?: { t: number[]; ct: number[] }; sites?: Record<string, number[]> }
+export interface MapDef { name: string; desc: string; w: number; h: number; wallColor: string; floors: Floor[]; walls: Obstacle[]; spawns?: { t: number[]; ct: number[] }; sites?: Record<string, number[]>;
+  /** случайные карты: тема, ключ пресета света/звука, закрытое помещение (камера от первого лица), лестницы */
+  theme?: string; themeLabel?: string; preset?: string; indoor?: boolean; generated?: boolean;
+  portals?: { x: number; y: number; tx: number; ty: number; label: string }[] }
 
 declare global {
   // eslint-disable-next-line no-var
@@ -33,6 +38,12 @@ declare global {
   var MAPS: Record<string, MapDef>;
   // eslint-disable-next-line no-var
   var MAP_ORDER: string[];
+  /** генератор случайных карт (shared/mapgen.js) */
+  function generateMap(id: string): MapDef | null;
+  // eslint-disable-next-line no-var
+  var MAP_THEMES: Record<string, { label: string }>;
+  // eslint-disable-next-line no-var
+  var THEME_IDS: string[];
   // socket.io-клиент, который отдаёт сам игровой сервер
   // eslint-disable-next-line no-var
   var io: (url: string, opts?: Record<string, unknown>) => Socket;
@@ -77,6 +88,7 @@ export type NetEvent =
   | { t: 'coin'; p: string }
   | { t: 'pickup'; x: number; y: number; p: string }
   | { t: 'kill'; p: string }
+  | { t: 'portal'; p: string; x: number; y: number }
   | { t: 'round'; n: number } | { t: 'go' } | { t: 'drop' } | { t: 'pickupBomb'; p: string }
   | { t: 'planting' | 'defusing'; x: number; y: number }
   | { t: 'plant'; x: number; y: number; site: string } | { t: 'defuse'; x: number; y: number } | { t: 'boom'; x: number; y: number }

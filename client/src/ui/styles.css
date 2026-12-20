@@ -579,3 +579,22 @@ body.scheme-tps .act-btn { bottom: calc(max(14px, env(safe-area-inset-bottom)) +
 body.menu-tps .camSeg [data-cam="top"] { display: none; }
 /* три кнопки в ряду (камера, режим) — чуть мельче, чтобы подписи влезали */
 .seg.mini.modeSeg button, .seg.mini.camSeg button { font-size: 11px; padding-left: 2px; padding-right: 2px; letter-spacing: -.01em; }
+
+/* v20: окно выбора карты */
+.mapTabs { margin-top: 6px; }
+.map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 52vh; overflow: auto; padding: 2px; }
+.map-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; min-height: 64px;
+  border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,.28); color: #f4ead8; text-transform: none; letter-spacing: 0; }
+.map-tile b { font: 400 15px 'Russo One', sans-serif; }
+.map-tile small { font-size: 11px; opacity: .7; line-height: 1.25; }
+.map-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.map-tile.theme i { font-style: normal; font-size: 26px; line-height: 1; }
+.map-tile.theme.jungle { background: linear-gradient(160deg, rgba(60,110,50,.55), rgba(0,0,0,.3)); }
+.map-tile.theme.desert { background: linear-gradient(160deg, rgba(190,140,70,.5), rgba(0,0,0,.3)); }
+.map-tile.theme.arctic { background: linear-gradient(160deg, rgba(170,200,230,.45), rgba(0,0,0,.3)); }
+.map-tile.theme.moon { background: linear-gradient(160deg, rgba(120,120,135,.5), rgba(0,0,0,.45)); }
+.map-tile.theme.mars { background: linear-gradient(160deg, rgba(180,80,45,.55), rgba(0,0,0,.3)); }
+.map-tile.theme.building { background: linear-gradient(160deg, rgba(90,100,130,.55), rgba(0,0,0,.3)); }
+.map-tile.theme.any { background: linear-gradient(160deg, rgba(242,163,58,.45), rgba(0,0,0,.3)); }
+.seg.mini.mapsSeg button { font-size: 11px; padding-left: 2px; padding-right: 2px; }
+@media (max-height: 460px) and (orientation: landscape) { .map-grid { grid-template-columns: repeat(4, 1fr); max-height: 46vh; } .map-tile { min-height: 54px; padding: 7px 9px; } }
