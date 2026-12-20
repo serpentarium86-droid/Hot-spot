@@ -33,6 +33,7 @@ export interface UIHandlers {
   leave(): void;
   camera(mode: 'top' | 'chase'): void;
   map(id: string): void;
+  mode(m: 'dm' | 'team'): void;
   scheme(s: 'classic' | 'tps'): void;
   sens(v: number): void;
   zoom(z: number): void;
@@ -168,6 +169,15 @@ export class UI {
 
     // свои картинки оружия и снаряжения (custom/icons/*.png), если они есть
     loadIconOverrides(() => { $('kit').dataset.k = ''; this.renderShop(false); });
+
+    document.querySelector('.modeSeg')!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]');
+      if (!b) return;
+      const m = b.dataset.mode as 'dm' | 'team';
+      document.querySelectorAll<HTMLElement>('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+      h.mode(m);
+      this.toast(m === 'team' ? 'Командный бой: Т против КТ, боты делятся поровну' : 'Все против всех');
+    });
 
     $('btnMenu').onclick = () => h.leave();
     $('coachOk').onclick = () => this.coach(false);
@@ -307,9 +317,13 @@ export class UI {
     $('botsN').textContent = String(m.bots);
     ($('botsMinus') as HTMLButtonElement).disabled = m.bots <= 0;
     ($('botsPlus') as HTMLButtonElement).disabled = m.bots >= 8;
+    const nm = m.nextMode ?? m.modeId ?? 'dm';
+    document.querySelectorAll<HTMLElement>('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === nm));
+    if (nm !== m.modeId) $('mapNext').textContent += ` · режим: ${nm === 'team' ? 'Команды' : 'Все на всех'}`;
+    $('hudMap').textContent = map ? `${map.name} · ${m.mode}` : '';
     const playing = m.phase === 'play';
     ($('btnPlay') as HTMLButtonElement).disabled = !playing;
-    $('playHint').textContent = playing ? `Deathmatch · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин` : 'Идёт подведение итогов…';
+    $('playHint').textContent = playing ? `${m.mode} · ${Math.round(CONFIG.MATCH_SECONDS / 60)} мин` : 'Идёт подведение итогов…';
     if (map) this.drawMapThumb(map);
   }
 
@@ -428,6 +442,14 @@ export class UI {
       if (st.phase === 'play' && left <= 10 && left > 0 && this.lastLeft !== -1) { pop(t, 1.25); audio.tick(left <= 3); }
       this.lastLeft = left;
     }
+    // счёт команд
+    const ts = $('teamScore');
+    ts.hidden = !st.teams;
+    if (st.teams) {
+      if ($('tsT').textContent !== String(st.teams.t)) { $('tsT').textContent = String(st.teams.t); pop($('tsT'), 1.3); }
+      if ($('tsCT').textContent !== String(st.teams.ct)) { $('tsCT').textContent = String(st.teams.ct); pop($('tsCT'), 1.3); }
+      ts.classList.toggle('me-t', me?.tm === 't'); ts.classList.toggle('me-ct', me?.tm === 'ct');
+    }
     if (me) {
       $('hudK').textContent = String(me.k); $('hudD').textContent = String(me.d);
       if (me.hp !== this.lastHp) {
@@ -468,6 +490,7 @@ export class UI {
   drawMinimap(map: MapDef, me: { x: number; y: number } | null, poly: [number, number][], players: NetPlayer[], boxes: { x: number; y: number }[], myId: string, visible: (p: NetPlayer) => boolean): void {
     const c = this.minimap, g = this.mm, dpr = Math.min(2, devicePixelRatio);
     const W = c.clientWidth * dpr, H = c.clientHeight * dpr;
+    if (!W || !H) return;
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; this.mmBase = null; }
     const s = Math.min(W / map.w, H / map.h) * 0.92, ox = (W - map.w * s) / 2, oy = (H - map.h * s) / 2;
     if (!this.mmBase) {
@@ -633,11 +656,13 @@ export class UI {
   results(m: MatchInfo, myName: string): void {
     if (!m.results) return;
     const rows = m.results.map((r, i) => `<tr class="${!r.bot && r.name === myName ? 'me' : ''}" style="animation-delay:${200 + i * 70}ms">
-      <td><span class="place p${i + 1}">${i + 1}</span></td><td><span class="dot" style="background:${r.color}"></span>${r.name.replace(/[<>&]/g, '')}${r.bot ? ' <small class="tag-bot">бот</small>' : ''}</td><td>${r.kills}</td><td>${r.deaths}</td></tr>`).join('');
+      <td><span class="place p${i + 1}">${i + 1}</span></td><td><span class="dot" style="background:${r.color}"></span>${r.team ? `<small class="tag-team ${r.team}">${r.team === 't' ? 'Т' : 'КТ'}</small> ` : ''}${r.name.replace(/[<>&]/g, '')}${r.bot ? ' <small class="tag-bot">бот</small>' : ''}</td><td>${r.kills}</td><td>${r.deaths}</td></tr>`).join('');
     $('resTable').innerHTML = `<tr><th>#</th><th>Игрок</th><th>Убийств</th><th>Смертей</th></tr>${rows}`;
     const idx = m.results.findIndex((r) => !r.bot && r.name === myName);
     const mine = idx >= 0 ? m.results[idx] : null;
-    const iWon = idx === 0;
+    const myTeam = mine?.team ?? null;
+    const team = m.modeId === 'team' && m.winTeam;
+    const iWon = team ? (!!myTeam && m.winTeam === myTeam) : idx === 0;
     const sheet = $('results').querySelector('.sheet')!;
     sheet.classList.toggle('win', iWon);
     sheet.classList.toggle('lose', !!mine && !iWon);
@@ -645,8 +670,13 @@ export class UI {
     $('resEmblem').innerHTML = iWon
       ? `<svg viewBox="0 0 64 64"><path d="M32 6l7 14 15 2-11 10 3 15-14-7-14 7 3-15-11-10 15-2z" fill="#ffc845" stroke="#7a4a00" stroke-width="2"/><path d="M10 36c2 12 10 20 22 22M54 36c-2 12-10 20-22 22" stroke="#f2a33a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`
       : `<svg viewBox="0 0 64 64"><path d="M8 12h48v28L32 58 8 40z" fill="#3a2e4f" stroke="#8e8f86" stroke-width="2"/><text x="32" y="38" text-anchor="middle" font-family="Russo One" font-size="22" fill="#f4ead8">${mine ? idx + 1 : '–'}</text></svg>`;
-    $('resTitle').textContent = iWon ? 'ПОБЕДА' : mine ? `${idx + 1} МЕСТО` : 'ИТОГИ МАТЧА';
-    $('resSub').textContent = iWon ? `Лучший из ${m.results.length} бойцов · +${CONFIG.REWARD.win} ₵ за победу`
+    const tn = (t: string | null | undefined): string => (t === 't' ? 'Т' : t === 'ct' ? 'КТ' : '');
+    $('resTitle').textContent = team
+      ? (m.winTeam === 'draw' ? 'НИЧЬЯ' : iWon ? 'ПОБЕДА КОМАНДЫ' : mine ? 'ПОРАЖЕНИЕ' : `ПОБЕДИЛИ ${tn(m.winTeam)}`)
+      : iWon ? 'ПОБЕДА' : mine ? `${idx + 1} МЕСТО` : 'ИТОГИ МАТЧА';
+    $('resSub').textContent = team
+      ? `Т ${m.teams.t} : ${m.teams.ct} КТ${myTeam ? ` · ты за ${tn(myTeam)}` : ''}${iWon ? ` · +${CONFIG.REWARD.win} ₵ за победу` : ''}`
+      : iWon ? `Лучший из ${m.results.length} бойцов · +${CONFIG.REWARD.win} ₵ за победу`
       : mine ? `из ${m.results.length} бойцов · отставание от лидера: ${m.results[0].kills - mine.kills} фраг.` : 'Ты не участвовал в этом матче';
     $('resStats').innerHTML = mine
       ? [['Убийств', mine.kills], ['Смертей', mine.deaths], ['У/С', (mine.kills / Math.max(1, mine.deaths)).toFixed(1)]].map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')

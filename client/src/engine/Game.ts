@@ -126,6 +126,7 @@ export class Game {
       stats: (on) => this.toggleStats(on),
       leave: () => this.ui.show('menu'),
       map: (id) => this.net.emit('map', id),
+      mode: (m) => this.net.emit('mode', m),
       camera: (m) => { localStorage.setItem('cam', m); this.applyScheme(); },
       scheme: (sc) => { this.input.scheme = sc; localStorage.setItem('scheme', sc); this.applyScheme(); },
       sens: (v) => { this.lookSens = v; localStorage.setItem('lookSens', String(v)); },
@@ -192,6 +193,8 @@ export class Game {
     for (const p of s.players) {
       seen.add(p.id);
       let c = this.chars.get(p.id);
+      // сменилась команда (цвет формы) — пересоздаём бойца
+      if (c && c.color !== p.color) { c.dispose(); this.chars.delete(p.id); c = undefined; }
       if (!c) {
         c = new Character(p.id, p.name, p.color, this.quality.outline, p.id === this.myId);
         c.sync(p); c.pos.set(p.x * PX, 0, p.y * PX);
@@ -222,7 +225,9 @@ export class Game {
       this.streak = 0;
       audio.matchStart();
       const map = MAPS[this.mapId];
-      setTimeout(() => this.ui.banner('В БОЙ!', map ? `${map.name} · Deathmatch` : 'Deathmatch', 'info', 1800), 700);
+      const team = me.tm === 't' ? 'Ты за Т (красные)' : me.tm === 'ct' ? 'Ты за КТ (синие)' : '';
+      const mode = this.match?.mode ?? 'Deathmatch';
+      setTimeout(() => this.ui.banner('В БОЙ!', team ? `${map?.name ?? ''} · ${team}` : `${map?.name ?? ''} · ${mode}`, 'info', 2200), 700);
     }
     if (!me && this.ui.screen === 'game') this.ui.show('menu');
     if (this.ui.screen !== 'game') this.input.enabled = false;
@@ -555,7 +560,9 @@ export class Game {
       const n = st?.players.find((p) => p.id === c.id);
       if (c.id !== this.myId && n && inGame && meNet?.alive) {
         // враги вне поля зрения не видны (как в 2D-версии), умирающие догорают на месте
-        c.root.visible = c.alive ? canSee(this.map!, meNet.x, meNet.y, meNet.a, n.x, n.y) : c.root.visible;
+        // свои по команде видны всегда, враги — только в поле зрения
+        const ally = !!meNet.tm && n.tm === meNet.tm;
+        c.root.visible = c.alive ? (ally || canSee(this.map!, meNet.x, meNet.y, meNet.a, n.x, n.y)) : c.root.visible;
       } else if (c.alive) c.root.visible = true;
       c.overlay.visible = c.root.visible && c.alive;
     }
@@ -608,7 +615,7 @@ export class Game {
     if (inGame && st && this.map) {
       this.ui.hud(st, meNet, this.net.serverNow());
       this.ui.drawMinimap(this.map, meNet ?? null, this.fow.poly, st.players, st.boxes, this.myId,
-        (p) => p.id === this.myId || !meNet?.alive || canSee(this.map!, meNet.x, meNet.y, meNet.a, p.x, p.y));
+        (p) => p.id === this.myId || !meNet?.alive || (!!meNet.tm && p.tm === meNet.tm) || canSee(this.map!, meNet.x, meNet.y, meNet.a, p.x, p.y));
     }
 
     // эффекты

@@ -90,10 +90,26 @@ const newCoin = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot
 const newBox = () => ({ id: Math.random().toString(36).slice(2, 9), ...freeSpot(20), weapon: C.LOOT.weapons[Math.floor(Math.random() * C.LOOT.weapons.length)], readyAt: 0 });
 
 let chosenMap = null;          // карта, которую игрок выбрал в меню на следующий матч
+// Режим: 'dm' — все против всех, 'team' — Т против КТ. Меняется из меню (как карта).
+let MODE = process.env.MODE === 'team' ? 'team' : 'dm';
+let chosenMode = null;
+const teamScore = { t: 0, ct: 0 };
+const TEAM_COLORS = { t: '#c8553d', ct: '#3d6fc8' };
+const teamOf = (p) => (MODE === 'team' ? p.team : null);
+const sameTeam = (a, b) => MODE === 'team' && a && b && a.team && a.team === b.team;
+// Команду даём туда, где меньше бойцов (люди и боты вместе)
+function pickTeam(p) {
+  const n = { t: 0, ct: 0 };
+  for (const q of Object.values(players)) if (q !== p && q.inGame && q.team) n[q.team]++;
+  p.team = n.t <= n.ct ? 't' : 'ct';
+  p.color = TEAM_COLORS[p.team];
+}
 function startMatch() {
   // карты меняются по кругу каждый матч, если игрок не выбрал свою
   mapIndex = chosenMap ? MAP_ORDER.indexOf(chosenMap) : (mapIndex + 1) % MAP_ORDER.length;
   chosenMap = null;
+  if (chosenMode) { MODE = chosenMode; chosenMode = null; }
+  teamScore.t = 0; teamScore.ct = 0;
   MAP = MAPS[MAP_ORDER[mapIndex]];
   match.phase = 'play';
   match.number++;
@@ -102,7 +118,11 @@ function startMatch() {
   coins = Array.from({ length: COINS }, newCoin);
   boxes = Array.from({ length: C.LOOT.boxes }, newBox);
   bullets = []; feed = [];
-  for (const p of Object.values(players)) { p.kills = 0; p.deaths = 0; p.inGame = !!p.bot; if (p.bot) spawn(p); }
+  for (const p of Object.values(players)) {
+    p.kills = 0; p.deaths = 0; p.inGame = !!p.bot; p.team = null;
+    if (!p.bot) p.color = p.ownColor || p.color;
+  }
+  for (const p of Object.values(players)) if (p.bot) { if (MODE === 'team') pickTeam(p); else p.color = '#7a7a7a'; spawn(p); }
   io.emit('match', matchInfo());
   console.log(`== Матч #${match.number} начался`);
 }
@@ -112,14 +132,18 @@ function endMatch() {
   match.endsAt = Date.now() + C.RESULTS_SECONDS * 1000;
   const list = Object.values(players).filter((p) => p.played || p.bot)
     .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-    .map((p) => ({ name: p.name, kills: p.kills, deaths: p.deaths, color: p.color, bot: !!p.bot }));
+    .map((p) => ({ name: p.name, kills: p.kills, deaths: p.deaths, color: p.color, bot: !!p.bot, team: teamOf(p) }));
   const winnerKills = list.length ? list[0].kills : 0;
+  // в командном режиме побеждает команда с большим числом убийств
+  const winTeam = MODE === 'team' ? (teamScore.t > teamScore.ct ? 't' : teamScore.ct > teamScore.t ? 'ct' : 'draw') : null;
+  match.winTeam = winTeam;
   for (const p of Object.values(players)) {
     if (p.bot) { p.inGame = false; continue; }
     if (!p.played) continue;
     const pr = profiles[p.token];
     let bonus = C.REWARD.matchPlayed;
-    if (winnerKills > 0 && p.kills === winnerKills) { bonus += C.REWARD.win; pr.wins++; }
+    const won = MODE === 'team' ? (winTeam === p.team) : (winnerKills > 0 && p.kills === winnerKills);
+    if (won) { bonus += C.REWARD.win; pr.wins++; }
     pr.money += bonus; pr.matches++;
     p.inGame = false; p.played = false;
     p.loadout = { weapon: 'pistol', gear: [] }; // купленное снаряжение действует один матч
@@ -133,7 +157,9 @@ function endMatch() {
 }
 
 const matchInfo = () => ({
-  phase: match.phase, endsAt: match.endsAt, now: Date.now(), results: match.results, mode: 'Deathmatch',
+  phase: match.phase, endsAt: match.endsAt, now: Date.now(), results: match.results,
+  mode: MODE === 'team' ? 'Команды' : 'Deathmatch', modeId: MODE, nextMode: chosenMode || MODE,
+  teams: { ...teamScore }, winTeam: match.phase === 'results' ? match.winTeam : null,
   map: MAP_ORDER[mapIndex], nextMap: chosenMap || MAP_ORDER[(mapIndex + 1) % MAP_ORDER.length], bots: botTarget,
 });
 
@@ -151,7 +177,7 @@ function syncBots() {
       kills: 0, deaths: 0, hp: 0, loadout: { weapon, gear: Math.random() < 0.5 ? ['helmet'] : [] },
       ai: { goal: null, stuckT: 0, lastX: 0, lastY: 0, think: 0, strafe: 1, reaction: 0 },
     };
-    if (b.inGame) spawn(b);
+    if (b.inGame) { if (MODE === 'team') pickTeam(b); spawn(b); }
     bots.push(b);
   }
   while (bots.length > botTarget) delete players[bots.pop().id];
@@ -162,7 +188,7 @@ function botThink(b, now, dt) {
   // ищем ближайшего видимого врага
   let target = null, best = 750;
   for (const p of Object.values(players)) {
-    if (p === b || !p.inGame || !p.alive) continue;
+    if (p === b || !p.inGame || !p.alive || sameTeam(p, b)) continue;
     const d = Math.hypot(p.x - b.x, p.y - b.y);
     if (d < best && lineOfSight(b.x, b.y, p.x, p.y)) { best = d; target = p; }
   }
@@ -211,7 +237,7 @@ function clearlyVisible(p, q) {
   return lineOfSight(p.x, p.y, q.x + ox, q.y + oy) && lineOfSight(p.x, p.y, q.x - ox, q.y - oy);
 }
 function aimable(p, q, halfFov) {
-  if (!q || q === p || !q.inGame || !q.alive) return false;
+  if (!q || q === p || !q.inGame || !q.alive || sameTeam(p, q)) return false;
   const d = Math.hypot(q.x - p.x, q.y - p.y);
   if (d > AIM_DIST) return false;
   if (Math.abs(wrapA(Math.atan2(q.y - p.y, q.x - p.x) - p.view)) > halfFov) return false;
@@ -261,9 +287,18 @@ function autoAim(p, dt) {
 const COLORS = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085', '#7f8c8d', '#b7950b'];
 
 function maxHp(p) { return p.loadout.gear.includes('medkit') ? 130 : C.BASE_HP; }
+// Точка появления в своей зоне: у карт со схемой — Т/КТ-спавн, у остальных — левая/правая треть карты
+function teamSpot(team) {
+  const z = MAP.spawns ? MAP.spawns[team] : (team === 't' ? [60, 60, MAP.w * 0.3, MAP.h - 120] : [MAP.w * 0.7, 60, MAP.w * 0.3 - 60, MAP.h - 120]);
+  for (let i = 0; i < 200; i++) {
+    const x = z[0] + Math.random() * z[2], y = z[1] + Math.random() * z[3];
+    if (!hitsAnyWall(x, y, RADIUS + 4)) return { x, y };
+  }
+  return freeSpot(RADIUS);
+}
 function spawn(p) {
-  const enemies = Object.values(players).filter((q) => q !== p && q.inGame && q.alive);
-  Object.assign(p, freeSpot(RADIUS, enemies), {
+  const enemies = Object.values(players).filter((q) => q !== p && q.inGame && q.alive && !sameTeam(p, q));
+  Object.assign(p, MODE === 'team' && p.team ? teamSpot(p.team) : freeSpot(RADIUS, enemies), {
     alive: true, hp: maxHp(p), shield: C.SPAWN_SHIELD, weapon: p.loadout.weapon, cooldown: 0, dx: 0, dy: 0, fire: false,
   });
 }
@@ -280,10 +315,11 @@ io.on('connection', (socket) => {
     const name = String(data.name || pr.name).trim().slice(0, 16) || 'Игрок';
     pr.name = name; saveProfiles();
     players[socket.id] = {
-      id: socket.id, token, name, color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      id: socket.id, token, name, color: COLORS[Math.floor(Math.random() * COLORS.length)], team: null,
       x: 0, y: 0, angle: 0, dx: 0, dy: 0, inGame: false, alive: false, played: false,
       kills: 0, deaths: 0, hp: 0, loadout: { weapon: 'pistol', gear: [] },
     };
+    players[socket.id].ownColor = players[socket.id].color;
     socket.emit('welcome', { id: socket.id, token, profile: publicProfile(pr), loadout: players[socket.id].loadout, match: matchInfo() });
     console.log(`+ ${name} (${Object.keys(players).length} онлайн)`);
   });
@@ -321,6 +357,14 @@ io.on('connection', (socket) => {
     else io.emit('match', matchInfo());
   });
 
+  socket.on('mode', (m) => {
+    if (m !== 'dm' && m !== 'team') return;
+    const humansInGame = Object.values(players).some((q) => !q.bot && q.inGame);
+    chosenMode = m;
+    if (!humansInGame && match.phase === 'play') startMatch();
+    else io.emit('match', matchInfo());
+  });
+
   socket.on('bots', (n) => {
     botTarget = Math.max(0, Math.min(8, Math.round(Number(n) || 0)));
     syncBots();
@@ -331,6 +375,7 @@ io.on('connection', (socket) => {
     const p = players[socket.id];
     if (!p || p.inGame || match.phase !== 'play') return;
     p.inGame = true; p.played = true;
+    if (MODE === 'team') pickTeam(p);
     spawn(p);
   });
 
@@ -366,6 +411,7 @@ function kill(victim, shooter, weaponKey) {
   events.push({ t: 'death', x: Math.round(victim.x), y: Math.round(victim.y) });
   if (shooter && shooter !== victim) {
     shooter.kills++;
+    if (MODE === 'team' && shooter.team) teamScore[shooter.team]++;
     if (!shooter.bot) {
       const pr = profiles[shooter.token];
       pr.kills++; pr.money += C.REWARD.kill;
@@ -442,6 +488,7 @@ setInterval(() => {
       if (pointInWall(b.x, b.y)) { if (Math.random() < 0.3) events.push({ t: 'ric', x: Math.round(b.x), y: Math.round(b.y) }); return false; }
       for (const p of Object.values(players)) {
         if (!p.inGame || !p.alive || p.id === b.owner || p.shield > 0) continue;
+        if (sameTeam(p, players[b.owner])) continue;   // по своим не попадаем: пуля пролетает дальше
         if (Math.hypot(p.x - b.x, p.y - b.y) < RADIUS) {
           p.hp -= b.dmg * (p.loadout.gear.includes('helmet') ? 0.75 : 1);
           p.hitAt = now;
@@ -464,8 +511,9 @@ setInterval(() => {
       id: p.id, name: p.name, x: Math.round(p.x), y: Math.round(p.y), a: +p.angle.toFixed(2), color: p.color,
       hp: Math.max(0, Math.round(p.hp)), mhp: maxHp(p), alive: p.alive, sh: p.shield > 0, w: p.weapon,
       k: p.kills, d: p.deaths, bot: !!p.bot, hit: p.hitAt && now - p.hitAt < 150, rs: p.alive ? 0 : Math.max(0, p.respawnAt - now),
-      g: p.loadout.gear,
+      g: p.loadout.gear, tm: teamOf(p) || '',
     })),
+    teams: MODE === 'team' ? teamScore : null,
     bullets: bullets.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), a: +Math.atan2(b.vy, b.vx).toFixed(2) })),
     coins: coins.map((c) => ({ id: c.id, x: Math.round(c.x), y: Math.round(c.y) })),
     boxes: boxes.filter((b) => b.readyAt <= now).map((b) => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y), w: b.weapon })),

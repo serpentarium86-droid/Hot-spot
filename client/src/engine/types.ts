@@ -19,11 +19,11 @@ export interface GameConfig {
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper';
 export type GearId = 'helmet' | 'boots' | 'stabilizer' | 'medkit';
 
-export type ObstacleType = 'wall' | 'crate' | 'house' | 'container' | 'machine' | 'fountain';
+export type ObstacleType = 'wall' | 'crate' | 'house' | 'container' | 'machine' | 'fountain' | 'car';
 export interface Obstacle { x: number; y: number; w: number; h: number; type: ObstacleType; color?: string }
 export type FloorType = 'sand' | 'darksand' | 'stone' | 'concrete' | 'tiles' | 'asphalt' | 'metal';
 export interface Floor { x: number; y: number; w: number; h: number; type: FloorType; stripes?: boolean }
-export interface MapDef { name: string; desc: string; w: number; h: number; wallColor: string; floors: Floor[]; walls: Obstacle[] }
+export interface MapDef { name: string; desc: string; w: number; h: number; wallColor: string; floors: Floor[]; walls: Obstacle[]; spawns?: { t: number[]; ct: number[] } }
 
 declare global {
   // eslint-disable-next-line no-var
@@ -47,14 +47,19 @@ export interface Socket {
 
 export interface Profile { name: string; money: number; kills: number; deaths: number; matches: number; wins: number }
 export interface Loadout { weapon: WeaponId; gear: GearId[] }
-export interface MatchResult { name: string; kills: number; deaths: number; color: string; bot: boolean }
+export interface MatchResult { name: string; kills: number; deaths: number; color: string; bot: boolean; team?: string | null; }
 export interface MatchInfo {
   phase: 'play' | 'results'; endsAt: number; now: number; results: MatchResult[] | null;
   mode: string; map: string; nextMap: string; bots: number;
+  /** 'dm' — все против всех, 'team' — Т против КТ */
+  modeId: 'dm' | 'team'; nextMode: 'dm' | 'team';
+  teams: { t: number; ct: number }; winTeam: 't' | 'ct' | 'draw' | null;
 }
 export interface NetPlayer {
   id: string; name: string; x: number; y: number; a: number; color: string; hp: number; mhp: number;
   alive: boolean; sh: boolean; w: WeaponId; k: number; d: number; bot: boolean; hit: boolean; rs: number; g: GearId[];
+  /** команда в командном режиме: 't', 'ct' или '' */
+  tm: string;
 }
 export interface NetBullet { x: number; y: number; a: number }
 export interface NetCoin { id: string; x: number; y: number }
@@ -71,6 +76,7 @@ export interface NetState {
   t: number; endsAt: number; phase: 'play' | 'results';
   players: NetPlayer[]; bullets: NetBullet[]; coins: NetCoin[]; boxes: NetBox[];
   feed: string[]; online: number; events: NetEvent[];
+  teams: { t: number; ct: number } | null;
 }
 
 /** Масштаб: 20 пикселей карты = 1 метр в 3D. */

@@ -56,7 +56,7 @@ export class Character {
   private torsoLead = 0;
   private t = Math.random() * 10;
 
-  constructor(readonly id: string, name: string, color: string, outline: boolean, isMe: boolean) {
+  constructor(readonly id: string, name: string, readonly color: string, outline: boolean, isMe: boolean) {
     this.rig = createSoldier(color);
     for (const m of Object.values(this.rig.materials)) patchCharacter(m, this.u);
     // стилизованные пропорции: боец чуть крупнее «реального», чтобы читаться с высоты камеры

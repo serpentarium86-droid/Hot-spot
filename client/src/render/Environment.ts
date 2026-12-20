@@ -25,6 +25,7 @@ export const LIGHT_PRESETS: Record<string, LightPreset> = {
   zavod: { sunElevation: 36, sunAzimuth: 200, sunDrift: 12, sunColor: '#ffa877', sunIntensity: 2.8, skyTop: '#2c3d66', skyHorizon: '#d08a6e', ground: '#77706c', hemiIntensity: 1.35, fogColor: '#7a6a72', fogDensity: 0.008, exposure: 1.3 },
   ballast: { sunElevation: 44, sunAzimuth: 160, sunDrift: 14, sunColor: '#ffd49a', sunIntensity: 3.1, skyTop: '#4570a8', skyHorizon: '#f4c890', ground: '#c09460', hemiIntensity: 1.1, fogColor: '#eccb98', fogDensity: 0.005, exposure: 1.04 },
   ballast2: { sunElevation: 52, sunAzimuth: 145, sunDrift: 16, sunColor: '#ffe0b0', sunIntensity: 3.15, skyTop: '#3f6fa8', skyHorizon: '#f2d2a0', ground: '#bea070', hemiIntensity: 1.12, fogColor: '#e8d0a0', fogDensity: 0.005, exposure: 1.02 },
+  asphalt: { sunElevation: 40, sunAzimuth: 210, sunDrift: 12, sunColor: '#ffcf9a', sunIntensity: 3.0, skyTop: '#3a5f96', skyHorizon: '#e8b88c', ground: '#6e6a66', hemiIntensity: 1.25, fogColor: '#c9b49a', fogDensity: 0.006, exposure: 1.15 },
 };
 
 export class Environment {

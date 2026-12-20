@@ -9,8 +9,8 @@
   <!-- настройки и карты общие с сервером (глобальные CONFIG, MAPS, MAP_ORDER) -->
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
-  <script type="module" crossorigin src="./assets/index-CpWCjBaG.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-hloBuLB0.css">
+  <script type="module" crossorigin src="./assets/index-lBR7J5IG.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B9JPBx08.css">
 </head>
 <body>
   <div id="view"></div>
@@ -63,6 +63,10 @@
           <span>Камера</span>
           <div class="seg mini camSeg"><button data-cam="top" data-sfx>Сверху</button><button data-cam="chase" data-sfx>За спиной</button></div>
         </div>
+        <div class="row cam">
+          <span>Режим</span>
+          <div class="seg mini modeSeg"><button data-mode="dm" data-sfx>Все на всех</button><button data-mode="team" data-sfx>Команды</button></div>
+        </div>
         <div class="row bots">
           <span>Боты</span>
           <button class="step" id="botsMinus" data-sfx>−</button><b id="botsN">0</b><button class="step" id="botsPlus" data-sfx>+</button>
@@ -108,6 +112,7 @@
     <div class="hud-top">
       <div class="timer" id="timer">5:00</div>
       <div class="sub" id="hudMap"></div>
+      <div class="team-score" id="teamScore" hidden><b class="t" id="tsT">0</b><span>:</span><b class="ct" id="tsCT">0</b></div>
     </div>
     <div class="hud-right">
       <div class="chip money"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffc845"/></svg><b id="hudMoney">0</b></div>

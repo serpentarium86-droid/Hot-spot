@@ -127,6 +127,25 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
         }
         break;
       }
+      case 'car': { // легковушка: кузов, кабина со стёклами, колёса (низкое укрытие ~1.5 м)
+        const col = o.color ?? '#8a2f2a';
+        const body = cached('car-' + col, () => paint(col, 0.35, 0.3));
+        const long = w >= d, L = long ? w : d, Wd = long ? d : w;
+        const rot = long ? 0 : Math.PI / 2;
+        const ax = (u: number, v: number): [number, number] => long ? [cx + u, cz + v] : [cx + v, cz + u];
+        // кузов и кабина
+        batch.add(body, bevelBox(long ? L * 0.98 : Wd * 0.92, 0.75, long ? Wd * 0.92 : L * 0.98, cx, 0.3, cz, 0.18));
+        const [kx, kz] = ax(-L * 0.05, 0);
+        batch.add(body, bevelBox(long ? L * 0.5 : Wd * 0.8, 0.5, long ? Wd * 0.8 : L * 0.5, kx, 1.05, kz, 0.15));
+        batch.add(M_.glass, bevelBox(long ? L * 0.46 : Wd * 0.82, 0.38, long ? Wd * 0.82 : L * 0.46, kx, 1.1, kz, 0.1));
+        // фары и колёса
+        for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+          const [wx, wz] = ax(su * L * 0.32, sv * Wd * 0.45);
+          batch.add(M_.steelDark, cylinder(0.33, 0.33, 0.24, 14, M.at(wx, 0.33, wz, long ? Math.PI / 2 : 0, 0, long ? 0 : Math.PI / 2)));
+        }
+        void rot;
+        break;
+      }
       case 'machine': {
         batch.add(M_.steel, bevelBox(w, H.machine * 0.55, d, cx, 0, cz, 0.08));
         batch.add(M_.stripes, bevelBox(w + 0.02, 0.18, d + 0.02, cx, 0.05, cz, 0.01));

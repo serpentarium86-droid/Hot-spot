@@ -541,3 +541,18 @@ body.scheme-tps #hud.show .hud-bottom { animation-name: hudTop; }
 /* в схеме «Шутер» строка камеры не нужна; на низких горизонтальных экранах прячем статистику, чтобы «В бой» влезала */
 .camRow.disabled { display: none; }
 @media (max-height: 460px) and (orientation: landscape) { .panel.left .stats { display: none; } }
+
+/* командный режим: счёт под таймером, метки команд в итогах */
+.team-score { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; font: 400 18px 'Russo One', sans-serif;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 2px 12px; }
+.team-score[hidden] { display: none; }
+.team-score .t { color: #ff7a5c; } .team-score .ct { color: #7aa8ff; }
+.team-score.me-t .t, .team-score.me-ct .ct { text-decoration: underline; text-underline-offset: 3px; }
+.tag-team { font-size: 10px; padding: 1px 5px; border-radius: 6px; font-weight: 800; }
+.tag-team.t { background: rgba(200,85,61,.3); color: #ffb4a0; } .tag-team.ct { background: rgba(61,111,200,.3); color: #b4ccff; }
+/* v18: строка «Режим» добавила высоты — в горизонтали ужимаем ряды и держим «В бой» всегда видимой */
+@media (max-height: 460px) and (orientation: landscape) {
+  .panel.left { gap: 5px; }
+  .panel.left .seg.mini button { padding: 4px; min-height: 36px; }
+  .panel.left .play { position: sticky; bottom: 0; z-index: 3; min-height: 52px; margin-top: 2px; box-shadow: 0 -8px 16px rgba(10,8,14,.7); }
+}
