@@ -124,9 +124,8 @@
   <section id="hud" class="screen">
     <canvas id="minimap" width="170" height="170"></canvas>
     <div class="hud-top">
-      <div class="timer" id="timer">5:00</div>
+      <div class="score-bar" id="teamScore"><b class="sb t" id="tsT">0</b><div class="timer" id="timer">5:00</div><b class="sb ct" id="tsCT">0</b></div>
       <div class="sub" id="hudMap"></div>
-      <div class="team-score" id="teamScore" hidden><b class="t" id="tsT">0</b><span>:</span><b class="ct" id="tsCT">0</b></div>
       <div class="bomb-chip" id="bombChip" hidden></div>
     </div>
     <div class="hud-right">
@@ -134,9 +133,14 @@
       <div class="chip kd"><b id="hudK">0</b> / <span id="hudD">0</span></div>
       <button class="icon-btn small" id="btnMenu" data-sfx title="Меню">☰</button>
     </div>
+    <div class="ammo" id="ammoBox"><span class="ammo-ico" id="ammoIcon"></span><b id="ammoNow">0</b><small>/ <span id="ammoRes">0</span></small><i class="ammo-bars"></i><em class="ammo-rl" id="ammoRl"></em></div>
+    <button class="reload-btn" id="reloadBtn" hidden title="Перезарядка (R)"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 7 7h-2.2A4.8 4.8 0 1 1 12 7.2V10l4-4-4-4z" fill="currentColor"/></svg></button>
     <ul class="feed" id="feed"></ul>
     <div class="hud-bottom">
-      <div class="hp"><div class="hp-bar"><i id="hpFill"></i><i id="hpGhost"></i></div><b id="hpText">100</b></div>
+      <div class="vitals">
+        <div class="hp"><svg class="vi" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" fill="currentColor"/></svg><b id="hpText">100</b><div class="hp-bar"><i id="hpFill"></i><i id="hpGhost"></i></div></div>
+        <div class="armor" id="armorBox"><svg class="vi" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="currentColor"/></svg><b id="armorText">0</b><div class="hp-bar"><i id="armorFill"></i></div></div>
+      </div>
       <div class="weapon"><span id="weaponIcon"></span><b id="weaponName"></b></div>
     </div>
     <div class="hitmark" id="hitmark"></div>

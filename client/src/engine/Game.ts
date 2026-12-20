@@ -18,6 +18,7 @@ import { createEnergyMaterial, globalUniforms } from '../shaders/patches';
 import { mats } from '../assets/Materials';
 import { bevelBox } from '../assets/Geometry';
 import { createWeapon } from '../assets/Weapons';
+import { createViewModel } from '../assets/WeaponsHD';
 import { audio } from '../audio/Audio';
 import { UI } from '../ui/UI';
 
@@ -88,6 +89,8 @@ export class Game {
   private vm: THREE.Group | null = null;
   private vmId = '';
   private vmKick = 0;
+  private vmSwap = 0;
+  private vmReload = 0;
   /** «Бомба»: модель бомбы, разметка точек A/B, писк таймера */
   private bombView = new THREE.Group();
   private bombLed: THREE.MeshStandardMaterial;
@@ -333,6 +336,9 @@ export class Game {
         this.particles.pickup(this.posOf(e, 0.6));
         if (e.p === this.myId) { audio.pickup(); this.rig.shake(0.08); }
         break;
+      case 'reload':
+        if (e.p === this.myId || this.visible(e.x, e.y)) audio.reload(this.posOf(e, 1.2), e.p === this.myId);
+        break;
       case 'portal':
         if (e.p === this.myId) {
           this.snapChase();
@@ -495,22 +501,30 @@ export class Game {
     if (!show || !meNet) { if (this.vm) this.vm.visible = false; return; }
     if (!this.vm || this.vmId !== meNet.w) {
       this.vm?.removeFromParent();
-      this.vm = createWeapon(meNet.w);
-      this.vm.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+      this.vm = createViewModel(meNet.w);
       this.vmId = meNet.w;
+      this.vmSwap = 1;               // новое оружие «поднимается» снизу
       this.scene.add(this.vm);
     }
     this.vm.visible = true;
     const cam = this.rig.camera;
     cam.updateMatrixWorld();
     this.vmKick *= Math.pow(0.0005, dt);
+    this.vmSwap = Math.max(0, this.vmSwap - dt * 2.5);
     const aimYaw = this.chars.get(this.myId)?.aimYaw ?? 0;
     const bob = this.rig.bob, ph = this.rig.bobPhase;
-    tmpV.set(0.24 + Math.cos(ph) * 0.018 * bob, -0.24 - Math.abs(Math.sin(ph)) * 0.022 * bob, -0.45 + this.vmKick * 0.07).applyMatrix4(cam.matrixWorld);
+    // перезарядка: оружие уходит вниз и заваливается набок, затем возвращается
+    const rl = meNet.rl ?? 0, rk = rl > 0 ? Math.sin(Math.min(1, rl) * Math.PI) : 0;
+    this.vmReload += (rk - this.vmReload) * Math.min(1, dt * 12);
+    const swap = this.vmSwap * this.vmSwap;
+    // покачивание «восьмёркой» при беге, лёгкое дыхание на месте
+    const breath = Math.sin(performance.now() / 1000 * 1.6) * 0.004;
+    tmpV.set(0.12 + Math.cos(ph) * 0.016 * bob - this.vmReload * 0.03, -0.115 - Math.abs(Math.sin(ph)) * 0.02 * bob + breath - this.vmReload * 0.09 - swap * 0.25,
+      -0.33 + this.vmKick * 0.06).applyMatrix4(cam.matrixWorld);
     this.vm.position.copy(tmpV);
     this.vm.quaternion.copy(cam.quaternion)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI + aimYaw))
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.vmKick * 0.25));
+      .multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI + aimYaw + Math.cos(ph) * 0.02 * bob))
+      .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-this.vmKick * 0.12 + this.vmReload * 0.5 + swap * 0.8, 0, -this.vmReload * 0.6)));
   }
 
   // ===== Режим «Бомба» =====
@@ -835,8 +849,10 @@ export class Game {
       const s = tps ? this.readTps(rawDt, !!meNet?.alive)
         : this.rig.mode !== 'top' ? this.readChase(rawDt, !!meNet?.alive, this.chaseA) : this.input.read(aim);
       const act = this.ui.actHeld || this.input.key('f') || this.input.key('а');
-      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(3)},${s.ay.toFixed(3)},${s.fire},${tps},${act}`;
-      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire, assist: tps, act }); }
+      const reload = this.ui.reloadReq || this.input.key('r') || this.input.key('к');
+      this.ui.reloadReq = false;
+      const msg = `${s.dx.toFixed(2)},${s.dy.toFixed(2)},${s.ax.toFixed(3)},${s.ay.toFixed(3)},${s.fire},${tps},${act},${reload}`;
+      if (msg !== this.lastInput) { this.lastInput = msg; this.net.emit('input', { dx: s.dx, dy: s.dy, ax: s.ax, ay: s.ay, fire: s.fire, assist: tps, act, reload }); }
     }
     this.updateViewModel(rawDt, meNet, inGame);
     this.updateBomb(st, meNet, inGame, t);

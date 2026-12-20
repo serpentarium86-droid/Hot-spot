@@ -212,6 +212,7 @@ export class UI {
     });
     $('btnCloseMaps').onclick = () => this.openMaps(null);
     $('mapSheet').addEventListener('click', (e) => { if (e.target === $('mapSheet')) this.openMaps(null); });
+    $('reloadBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.reloadReq = true; pop($('reloadBtn'), 1.2); });
     // кнопка «Заложить/Разминировать»: работает, пока палец на ней
     const act = $('actBtn');
     act.addEventListener('pointerdown', (e) => { e.preventDefault(); this.actHeld = true; act.setPointerCapture(e.pointerId); act.classList.add('held'); });
@@ -504,7 +505,7 @@ export class UI {
     }
     // счёт команд
     const ts = $('teamScore');
-    ts.hidden = !st.teams;
+    ts.classList.toggle('teams', !!st.teams);
     if (st.teams) {
       if ($('tsT').textContent !== String(st.teams.t)) { $('tsT').textContent = String(st.teams.t); pop($('tsT'), 1.3); }
       if ($('tsCT').textContent !== String(st.teams.ct)) { $('tsCT').textContent = String(st.teams.ct); pop($('tsCT'), 1.3); }
@@ -517,7 +518,24 @@ export class UI {
         const k = Math.max(0, me.hp / me.mhp) * 100;
         $('hpFill').style.width = `${k}%`; $('hpGhost').style.width = `${k}%`;
         $('hpText').textContent = String(me.hp);
-        $('hpText').parentElement!.parentElement!.classList.toggle('low', k < 30);
+        $('hpText').parentElement!.classList.toggle('low', k < 30);
+      }
+      // броня: каска даёт защиту (урон −25%) — показываем как 100
+      const armor = me.g.includes('helmet') ? 100 : 0;
+      if ($('armorText').textContent !== String(armor)) { $('armorText').textContent = String(armor); $('armorFill').style.width = `${armor}%`; $('armorBox').classList.toggle('none', !armor); }
+      // патроны
+      const W = CONFIG.WEAPONS[me.w];
+      if (W) {
+        const an = String(me.am ?? 0), ar = String(me.rv ?? 0);
+        if ($('ammoNow').textContent !== an) { $('ammoNow').textContent = an; }
+        if ($('ammoRes').textContent !== ar) $('ammoRes').textContent = ar;
+        const box = $('ammoBox');
+        box.classList.toggle('low', (me.am ?? 0) <= Math.ceil(W.mag * 0.25));
+        box.classList.toggle('empty', (me.am ?? 0) === 0 && (me.rv ?? 0) === 0);
+        box.classList.toggle('reloading', (me.rl ?? 0) > 0);
+        $('ammoRl').style.transform = `scaleX(${me.rl ?? 0})`;
+        if ($('ammoIcon').dataset.w !== me.w) { $('ammoIcon').dataset.w = me.w; $('ammoIcon').innerHTML = WEAPON_ICONS[me.w]; }
+        ($('reloadBtn') as HTMLButtonElement).hidden = !me.alive || (me.rl ?? 0) > 0 || (me.am ?? 0) >= W.mag || (me.rv ?? 0) <= 0;
       }
       const wi = $('weaponIcon');
       if (wi.dataset.w !== me.w) {
@@ -556,6 +574,8 @@ export class UI {
   }
   /** кнопку закладки держат пальцем (или F на клавиатуре) */
   actHeld = false;
+  /** нажата кнопка перезарядки (сбрасывает игра, отправив на сервер) */
+  reloadReq = false;
 
   hitMarker(kill: boolean): void {
     const h = $('hitmark');

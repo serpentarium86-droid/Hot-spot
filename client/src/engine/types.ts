@@ -6,6 +6,8 @@
 export interface WeaponDef {
   name: string; price: number; dmg: number; delay: number; spread: number; pellets: number;
   speed: number; life: number; speedMul: number; color: string;
+  /** патронов в магазине, запас, время перезарядки (с) */
+  mag: number; reserve: number; reload: number;
 }
 export interface GearDef { name: string; price: number; desc: string }
 export interface GameConfig {
@@ -76,6 +78,8 @@ export interface NetPlayer {
   alive: boolean; sh: boolean; w: WeaponId; k: number; d: number; bot: boolean; hit: boolean; rs: number; g: GearId[];
   /** команда в командном режиме: 't', 'ct' или '' */
   tm: string;
+  /** патроны: в магазине, в запасе, прогресс перезарядки 0..1 (0 — не перезаряжается) */
+  am?: number; rv?: number; rl?: number;
 }
 export interface NetBullet { x: number; y: number; a: number }
 export interface NetCoin { id: string; x: number; y: number }
@@ -89,6 +93,7 @@ export type NetEvent =
   | { t: 'pickup'; x: number; y: number; p: string }
   | { t: 'kill'; p: string }
   | { t: 'portal'; p: string; x: number; y: number }
+  | { t: 'reload'; p: string; x: number; y: number }
   | { t: 'round'; n: number } | { t: 'go' } | { t: 'drop' } | { t: 'pickupBomb'; p: string }
   | { t: 'planting' | 'defusing'; x: number; y: number }
   | { t: 'plant'; x: number; y: number; site: string } | { t: 'defuse'; x: number; y: number } | { t: 'boom'; x: number; y: number }

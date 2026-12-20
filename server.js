@@ -566,6 +566,14 @@ const clampA = (a) => Math.max(-TORSO_MAX, Math.min(TORSO_MAX, a));
 
 const COLORS = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085', '#7f8c8d', '#b7950b'];
 
+// Патроны: полный магазин и запас (при появлении и при смене оружия)
+function giveAmmo(p) { const W = C.WEAPONS[p.weapon]; p.ammo = W.mag; p.reserve = W.reserve; p.reloadT = 0; }
+function startReload(p) {
+  const W = C.WEAPONS[p.weapon];
+  if (p.reloadT > 0 || p.ammo >= W.mag || p.reserve <= 0) return;
+  p.reloadT = W.reload;
+  events.push({ t: 'reload', p: p.id, x: Math.round(p.x), y: Math.round(p.y) });
+}
 function maxHp(p) { return p.loadout.gear.includes('medkit') ? 130 : C.BASE_HP; }
 // Точка появления в своей зоне: у карт со схемой — Т/КТ-спавн, у остальных — левая/правая треть карты
 function teamSpot(team) {
@@ -584,6 +592,7 @@ function spawn(p) {
   Object.assign(p, pos, { view: look, angle: look, aimTarget: null,
     alive: true, hp: maxHp(p), shield: MODE === 'bomb' ? 0 : C.SPAWN_SHIELD, act: false, weapon: p.loadout.weapon, cooldown: 0, dx: 0, dy: 0, fire: false,
   });
+  giveAmmo(p);
 }
 
 io.on('connection', (socket) => {
@@ -690,7 +699,8 @@ io.on('connection', (socket) => {
     p.manualFire = !!inp.fire && aiming;
     p.fire = p.manualFire;
     p.assist = !!inp.assist;
-    p.act = !!inp.act;         // «Бомба»: держит кнопку закладки/разминирования   // схема «шутер»: только доводка прицела при стрельбе, без автоогня
+    p.act = !!inp.act;
+    if (inp.reload && p.alive) startReload(p);   // кнопка R / «перезарядка»         // «Бомба»: держит кнопку закладки/разминирования   // схема «шутер»: только доводка прицела при стрельбе, без автоогня
   });
 
   socket.on('disconnect', () => {
@@ -760,6 +770,13 @@ setInterval(() => {
     }
     p.shield = Math.max(0, p.shield - dt);
     p.cooldown = Math.max(0, p.cooldown - dt);
+    if (p.ammo === undefined) giveAmmo(p);
+    if (p.reloadT > 0) {
+      p.reloadT -= dt;
+      if (p.reloadT <= 0) { const n = Math.min(C.WEAPONS[p.weapon].mag - p.ammo, p.reserve); p.ammo += n; p.reserve -= n; p.reloadT = 0; }
+    }
+    // бот перезаряжается, когда врагов не видно и магазин наполовину пуст
+    if (p.bot && !p.fire && p.ammo < C.WEAPONS[p.weapon].mag / 2) startReload(p);
 
     coins = coins.map((c) => {
       if (Math.hypot(c.x - p.x, c.y - p.y) < RADIUS + COIN_R) {
@@ -774,15 +791,17 @@ setInterval(() => {
     });
     for (const b of boxes) {
       if (b.readyAt <= now && Math.hypot(b.x - p.x, b.y - p.y) < RADIUS + 20) {
-        p.weapon = b.weapon; p.cooldown = 0.3;
+        p.weapon = b.weapon; p.cooldown = 0.3; giveAmmo(p);
         if (!p.bot) io.to(p.id).emit('toast', `Подобрано: ${C.WEAPONS[b.weapon].name}`);
         events.push({ t: 'pickup', x: Math.round(b.x), y: Math.round(b.y), p: p.id });
         Object.assign(b, newBox(), { readyAt: now + C.LOOT.respawn * 1000 }); // новый ящик появится позже
       }
     }
 
-    if (p.fire && p.cooldown === 0 && match.phase === 'play') {
+    if (p.fire && p.cooldown === 0 && match.phase === 'play' && p.ammo > 0 && !(p.reloadT > 0)) {
       p.cooldown = W.delay;
+      p.ammo--;
+      if (p.ammo === 0) startReload(p);   // магазин пуст — перезарядка сама
       const spread = W.spread * (p.loadout.gear.includes('stabilizer') ? 0.5 : 1);
       const bx = p.x + Math.cos(p.angle) * (RADIUS + 14), by = p.y + Math.sin(p.angle) * (RADIUS + 14);
       events.push({ t: 'shot', w: p.weapon, x: Math.round(p.x), y: Math.round(p.y) });
@@ -827,6 +846,7 @@ setInterval(() => {
       hp: Math.max(0, Math.round(p.hp)), mhp: maxHp(p), alive: p.alive, sh: p.shield > 0, w: p.weapon,
       k: p.kills, d: p.deaths, bot: !!p.bot, hit: p.hitAt && now - p.hitAt < 150, rs: p.alive ? 0 : (p.respawnAt === Infinity ? -1 : Math.max(0, p.respawnAt - now)),
       g: p.loadout.gear, tm: teamOf(p) || '',
+      am: p.ammo ?? 0, rv: p.reserve ?? 0, rl: p.reloadT > 0 ? +(1 - p.reloadT / C.WEAPONS[p.weapon].reload).toFixed(2) : 0,
     })),
     teams: isTeam() ? teamScore : null,
     bomb: MODE === 'bomb' ? { s: bomb.state, x: Math.round(bomb.x), y: Math.round(bomb.y), c: bomb.carrier, site: bomb.site, a: bomb.actor, pr: +bomb.prog.toFixed(2), ex: bomb.explodeAt } : null,

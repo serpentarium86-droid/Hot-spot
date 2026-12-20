@@ -598,3 +598,54 @@ body.menu-tps .camSeg [data-cam="top"] { display: none; }
 .map-tile.theme.any { background: linear-gradient(160deg, rgba(242,163,58,.45), rgba(0,0,0,.3)); }
 .seg.mini.mapsSeg button { font-size: 11px; padding-left: 2px; padding-right: 2px; }
 @media (max-height: 460px) and (orientation: landscape) { .map-grid { grid-template-columns: repeat(4, 1fr); max-height: 46vh; } .map-tile { min-height: 54px; padding: 7px 9px; } }
+
+/* ===== v21: HUD в стиле современного шутера ===== */
+/* круглая миникарта */
+#minimap { border-radius: 50%; width: 118px; height: 118px; background: rgba(12,14,18,.62); border: 2px solid rgba(255,255,255,.18); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+@media (max-height: 460px) { #minimap { width: 92px; height: 92px; } }
+/* счёт: синяя плашка | таймер | оранжевая плашка, со скошенными краями */
+.score-bar { display: flex; align-items: stretch; justify-content: center; gap: 0; filter: drop-shadow(0 3px 8px rgba(0,0,0,.35)); }
+.score-bar .timer { background: rgba(14,16,22,.82); border: none; border-radius: 0; padding: 3px 18px; font-size: 22px; min-width: 84px; }
+.score-bar:not(.teams) .timer { border-radius: 8px; }
+.score-bar .sb { display: none; align-items: center; justify-content: center; min-width: 46px; font: 400 20px 'Russo One', sans-serif; color: #fff; }
+.score-bar.teams .sb { display: flex; }
+.score-bar .sb.t { background: linear-gradient(90deg, #c8553d, #e0703a); clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); border-radius: 6px 0 0 6px; padding-right: 6px; }
+.score-bar .sb.ct { background: linear-gradient(90deg, #2f63b8, #3d7ae0); clip-path: polygon(14% 0, 100% 0, 100% 100%, 0 100%); border-radius: 0 6px 6px 0; padding-left: 6px; }
+.score-bar.me-t .sb.t, .score-bar.me-ct .sb.ct { box-shadow: inset 0 -3px 0 #fff; }
+.team-score.me-t .t, .team-score.me-ct .ct { text-decoration: none; }
+/* здоровье и броня: иконка, число, тонкая полоска под ним */
+.vitals { display: flex; gap: 10px; align-items: flex-end; padding: 8px 12px; background: linear-gradient(90deg, rgba(12,14,18,.7), rgba(12,14,18,.25)); border-radius: 10px; }
+.vitals .hp, .vitals .armor { display: grid; grid-template-columns: auto auto; grid-template-rows: auto 4px; column-gap: 6px; row-gap: 3px; align-items: center;
+  background: none; border: none; padding: 0; }
+.vitals .vi { width: 18px; height: 18px; color: #fff; }
+.vitals b { font: 400 20px 'Russo One', sans-serif; color: #fff; line-height: 1; }
+.vitals .hp-bar { grid-column: 1 / span 2; width: 92px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); position: relative; overflow: hidden; }
+.vitals .hp-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; border-radius: 2px; }
+.vitals #hpGhost { background: rgba(255,120,90,.6); }
+.vitals .hp.low .vi, .vitals .hp.low b { color: var(--danger); }
+.vitals .hp.low #hpFill { background: var(--danger); }
+.vitals .armor .vi { color: #cfd6de; } .vitals .armor.none { opacity: .45; }
+.vitals #armorFill { background: #9fc1ff; }
+/* оружие и патроны — справа сверху, под деньгами */
+.ammo { position: absolute; right: max(10px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 50px); display: grid; grid-template-columns: auto auto auto; align-items: baseline; column-gap: 6px;
+  padding: 6px 12px 8px; background: linear-gradient(270deg, rgba(12,14,18,.72), rgba(12,14,18,.3)); border-radius: 10px; color: #fff; pointer-events: none; overflow: hidden; }
+.ammo .ammo-ico { grid-column: 1 / span 3; justify-self: end; color: #fff; }
+.ammo .ammo-ico svg { width: 74px; height: 24px; }
+.ammo .ammo-ico .icon-img { width: 64px; height: 30px; object-fit: contain; }
+.ammo b { font: 400 26px 'Russo One', sans-serif; line-height: 1; }
+.ammo small { font: 600 14px Inter, sans-serif; opacity: .75; }
+.ammo .ammo-bars { width: 10px; height: 14px; background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 4px); opacity: .7; }
+.ammo.low b { color: #ffb347; } .ammo.empty b { color: var(--danger); }
+.ammo .ammo-rl { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #ffc845; transform-origin: left; transform: scaleX(0); }
+.ammo.reloading b { opacity: .5; }
+.reload-btn { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 128px); width: 52px; height: 52px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.5); background: rgba(14,16,22,.6); color: #fff; pointer-events: auto; touch-action: none; display: grid; place-items: center; z-index: 5; }
+.reload-btn[hidden] { display: none; }
+.reload-btn svg { width: 26px; height: 26px; }
+/* старая плашка оружия снизу больше не нужна — оружие и патроны справа сверху */
+.hud-bottom .weapon { display: none; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .ammo { top: calc(max(8px, env(safe-area-inset-top)) + 44px); padding: 4px 10px 6px; } .ammo b { font-size: 22px; } .ammo .ammo-ico svg { width: 60px; height: 20px; }
+  .reload-btn { top: calc(max(8px, env(safe-area-inset-top)) + 112px); width: 46px; height: 46px; }
+  .vitals { padding: 6px 10px; } .vitals b { font-size: 17px; } .vitals .hp-bar { width: 76px; }
+}

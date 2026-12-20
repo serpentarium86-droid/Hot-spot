@@ -212,6 +212,16 @@ export class GameAudio {
     if (!this.ac) return;
     this.tone(this.out(urgent ? 0.2 : 0.12, undefined, this.uiBus), urgent ? 1320 : 880, 0.07, 0.6, 'square');
   }
+  /** перезарядка: щелчок магазина, затем затвор */
+  reload(pos: V3, mine: boolean): void {
+    if (!this.ac) return;
+    const o = this.out(mine ? 0.3 : 0.35, mine ? undefined : pos);
+    this.burst(o, { freq: 2200, q: 2, gain: 0.5, dur: 0.05 }, 0.15);
+    this.burst(o, { freq: 1400, q: 1.5, gain: 0.6, dur: 0.07 }, 0.75);
+    this.burst(o, { freq: 3000, q: 2.5, gain: 0.5, dur: 0.05 }, 1.05);
+    this.burst(o, { freq: 1800, q: 2, gain: 0.6, dur: 0.06 }, 1.15);
+  }
+
   // ===== «Бомба» =====
   /** писк заложенной бомбы (слышно и издалека) */
   bombBeep(pos: V3): void { if (this.ac) this.tone(this.out(0.3, pos), 2100, 0.09, 0.7, 'square'); }

@@ -27,7 +27,8 @@ let shared: ReturnType<typeof createShared> | null = null;
 function createShared() {
   return {
     sand: pbr('sand'), darksand: pbr('darksand'), stone: pbr('stone'), concrete: pbr('concrete'), tiles: pbr('tiles'),
-    asphalt: pbr('asphalt'), metal: pbr('metal'),
+    // асфальт слегка блестит, как после дождя: отражает небо (окружение)
+    asphalt: (() => { const m = pbr('asphalt', { roughness: 0.62 }); m.envMapIntensity = 1.6; return m; })(), metal: pbr('metal'),
     wood: pbr('wood'), woodDark: pbr('wood', { color: '#8a7a6a' }),
     steel: pbr('steel'), steelDark: pbr('steel', { color: '#555' }),
     rock: pbr('rock'),
