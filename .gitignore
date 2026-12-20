@@ -1,3 +1,6 @@
 node_modules/
 .env
 data/
+www/
+android/
+HotSpot.apk

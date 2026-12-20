@@ -1,3 +1,4 @@
+import { serverAsset } from '../engine/ServerUrl';
 import type { GearId, WeaponId } from '../engine/types';
 
 /**
@@ -146,7 +147,7 @@ export function loadIconOverrides(onChange: () => void): void {
   for (const id of ids) {
     const tryExt = (i: number): void => {
       if (i >= exts.length) return;
-      const src = `icons/${id}.${exts[i]}`;
+      const src = serverAsset(`icons/${id}.${exts[i]}`);
       const img = new Image();
       img.onload = () => {
         const html = `<img class="icon-img" src="${src}" alt="" draggable="false">`;

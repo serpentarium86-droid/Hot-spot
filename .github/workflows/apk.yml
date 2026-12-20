@@ -1,0 +1,71 @@
+# Сборка приложения для Android (APK) на серверах GitHub.
+# Запускается сама после каждого push, или вручную: Actions → «Сборка APK» → Run workflow.
+# Готовый файл: Releases → «APK (последняя сборка)» → HotSpot.apk
+name: Сборка APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md', 'docs/**', 'custom/**', 'data/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Зависимости
+        run: |
+          npm ci || npm install
+          npm install --no-save @capacitor/cli@^9 @capacitor/core@^9 @capacitor/android@^9
+
+      - name: Сборка клиента
+        env:
+          # адрес сервера по умолчанию: Settings → Secrets and variables → Actions → Variables → GAME_SERVER
+          VITE_GAME_SERVER: ${{ vars.GAME_SERVER }}
+        run: npm run build
+
+      - name: Проект Android
+        run: |
+          node apk/prepare.js
+          npx cap add android
+          node apk/patch-android.js
+          npx cap sync android
+
+      - name: Gradle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../HotSpot.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HotSpot-apk
+          path: HotSpot.apk
+
+      - name: Выложить в Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk --yes --cleanup-tag || true
+          gh release create apk HotSpot.apk --prerelease \
+            --title "APK (последняя сборка)" \
+            --notes "Сборка из коммита ${GITHUB_SHA::7}. Скачай HotSpot.apk на телефон и установи."

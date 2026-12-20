@@ -10,8 +10,8 @@
   <script src="/shared/config.js"></script>
   <script src="/shared/maps.js"></script>
   <script src="/shared/mapgen.js"></script>
-  <script type="module" crossorigin src="./assets/index-HFhvxU0E.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C7rAnO5P.css">
+  <script type="module" crossorigin src="./assets/index-AviJfRw3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CJNAwqoI.css">
 </head>
 <body>
   <div id="view"></div>
@@ -103,6 +103,10 @@
   <section id="settings" class="modal">
     <div class="sheet">
       <h2>Настройки</h2>
+      <div class="field server-field" id="serverField" hidden><span>Адрес сервера</span>
+        <div class="server-row"><input type="url" id="serverInput" placeholder="hot-spot.onrender.com" autocomplete="off" autocapitalize="off" spellcheck="false" /><button class="primary small" id="btnServer" data-sfx>Подключиться</button></div>
+        <small class="hint">Сюда — ссылка на сервер игры (Render или туннель друга).</small>
+      </div>
       <label class="field"><span>Графика</span>
         <div class="seg" id="qualitySeg">
           <button data-q="auto" data-sfx>Авто</button><button data-q="low" data-sfx>Низкая</button><button data-q="medium" data-sfx>Средняя</button><button data-q="high" data-sfx>Высокая</button><button data-q="ultra" data-sfx>Ультра</button>
@@ -117,7 +121,7 @@
       <label class="field"><span>Атмосфера <b id="ambV"></b></span><input type="range" id="amb" min="0" max="100" /></label>
       <button class="ghost" id="btnTutorial" data-sfx>Показать обучение ещё раз</button>
       <label class="check"><input type="checkbox" id="fpsToggle" /> <span>Показывать FPS и статистику кадра</span></label>
-      <p class="hint">Слабый телефон? Есть <a href="/classic/">классическая 2D-версия</a>.</p>
+      <p class="hint" id="classicHint">Слабый телефон? Есть <a href="/classic/">классическая 2D-версия</a>.</p>
       <button class="primary" id="btnCloseSettings" data-sfx>Готово</button>
     </div>
   </section>

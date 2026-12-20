@@ -2,6 +2,7 @@ import type { GearId, MatchInfo, MapDef, NetPlayer, NetState, Profile, Loadout, 
 import { QUALITY, type QualityName } from '../engine/Quality';
 import { STICK_R, type Input } from '../engine/Input';
 import { audio } from '../audio/Audio';
+import { getServer, isNative, setServer } from '../engine/ServerUrl';
 import { GEAR_ICONS, WEAPON_ICONS, loadIconOverrides } from './icons';
 import { countTo, DUR, EASE, flyCoins, floatText, installRipples, pop, reduced, shake, sparkle } from './motion';
 
@@ -103,6 +104,15 @@ export class UI {
     $('btnSettings').onclick = () => this.openSettings(true);
     $('btnCloseSettings').onclick = () => this.openSettings(false);
     $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) this.openSettings(false); });
+    // приложение (APK): поле адреса сервера, 2D-версии внутри нет
+    if (isNative()) {
+      $('serverField').hidden = false;
+      $('classicHint').hidden = true;
+      const inp = $('serverInput') as HTMLInputElement;
+      inp.value = getServer().replace(/^https:\/\//, '');
+      $('btnServer').onclick = () => { setServer(inp.value); location.reload(); };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnServer').click(); });
+    }
     const q = localStorage.getItem('quality') || 'auto';
     this.markQuality(q);
     $('qualitySeg').addEventListener('click', (e) => {
@@ -280,7 +290,7 @@ export class UI {
     }
   }
 
-  private openSettings(on: boolean): void {
+  openSettings(on: boolean): void {
     $('settings').classList.toggle('show', on);
     $('btnSettings').classList.toggle('on', on);
   }

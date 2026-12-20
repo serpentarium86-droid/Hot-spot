@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import Stats from 'stats.js';
 import type { Loadout, MapDef, MatchInfo, NetEvent, NetPlayer, NetState, Profile } from './types';
 import { PX } from './types';
+import { isNative } from './ServerUrl';
 import { Net } from './Net';
 import { Input } from './Input';
 import { FpsGovernor, loadQuality, lowerQuality, QUALITY, type QualityName, type QualityPreset } from './Quality';
@@ -181,9 +182,12 @@ export class Game {
     // пока сервер не ответил, показываем первую карту из ротации
     this.setMap(MAP_ORDER[0]);
     this.renderer.setAnimationLoop(() => this.frame());
-    try { await this.net.connect(); } catch { /* сообщение уже показано в статусе */ }
+    let ok = true;
+    try { await this.net.connect(); } catch { ok = false; /* сообщение уже показано в статусе */ }
     this.ui.setLoading(1, 'Готово');
     this.ui.show('menu');
+    // в приложении без сервера сразу открываем настройки с полем адреса
+    if (!ok && isNative()) this.ui.openSettings(true);
   }
 
   // ===== Сетевые события =====

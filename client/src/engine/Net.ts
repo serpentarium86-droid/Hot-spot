@@ -1,3 +1,4 @@
+import { getServer } from './ServerUrl';
 import type { Loadout, MatchInfo, NetState, Profile, Socket } from './types';
 
 type Handlers = {
@@ -17,13 +18,13 @@ export class Net {
   readonly server: string;
 
   constructor(private h: Handlers) {
-    const params = new URLSearchParams(location.search);
-    this.server = params.get('server') || location.origin;
+    this.server = getServer();
   }
 
   /** Загружает /socket.io/socket.io.js и подключается. */
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
+      if (!this.server) { this.h.status('Укажи адрес сервера в настройках'); reject(new Error('no server')); return; }
       const lib = document.createElement('script');
       lib.src = this.server.replace(/\/$/, '') + '/socket.io/socket.io.js';
       lib.onerror = () => { this.h.status('Сервер недоступен'); reject(new Error('socket.io load failed')); };

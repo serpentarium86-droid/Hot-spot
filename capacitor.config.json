@@ -1,0 +1,7 @@
+{
+  "appId": "com.hotspot.game",
+  "appName": "Горячая точка",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "android": { "allowMixedContent": true, "backgroundColor": "#1b2340" }
+}

@@ -95,3 +95,16 @@ npm test             # проверка сервера
 - Та же Wi-Fi: `start.sh` печатает адрес `http://192.168.x.x:3000`.
 - Через интернет: во второй вкладке Termux `cd ~/mygame && bash tunnel.sh`, отправь ссылку `https://....trycloudflare.com`.
 - Постоянно: GitHub + Render (Build `npm install`, Start `npm start`).
+
+## Приложение для Android (APK)
+
+APK собирается сам на серверах GitHub (файл `.github/workflows/apk.yml`) после каждого `git push`.
+Готовый файл: страница репозитория → **Releases** → «APK (последняя сборка)» → `HotSpot.apk`.
+Также вручную: **Actions** → «Сборка APK» → **Run workflow**.
+
+Приложение содержит саму игру, а играть подключается к серверу. Адрес сервера вводится в
+**Настройках** приложения (Render или туннель). Чтобы адрес был вшит сразу: Settings → Secrets and
+variables → Actions → Variables → `GAME_SERVER` = `https://твой-сервер.onrender.com`.
+
+Файлы: `capacitor.config.json`, `apk/prepare.js`, `apk/patch-android.js`, `apk/icon/`, `apk/debug.keystore`
+(ключ подписи, чтобы новые версии ставились поверх старой).

@@ -649,3 +649,10 @@ body.menu-tps .camSeg [data-cam="top"] { display: none; }
   .reload-btn { top: calc(max(8px, env(safe-area-inset-top)) + 112px); width: 46px; height: 46px; }
   .vitals { padding: 6px 10px; } .vitals b { font-size: 17px; } .vitals .hp-bar { width: 76px; }
 }
+
+/* v22: приложение (APK) — адрес сервера в настройках */
+.server-row { display: flex; gap: 8px; }
+.server-row input { flex: 1; min-width: 0; font: 600 16px 'Inter'; color: #fff; background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; outline: none; text-transform: none; letter-spacing: 0; }
+.server-row input:focus { border-color: var(--accent); }
+.server-row .primary.small { padding: 8px 12px; font-size: 13px; white-space: nowrap; min-height: 44px; }
+.server-field .hint { text-transform: none; letter-spacing: 0; }
