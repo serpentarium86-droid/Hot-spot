@@ -40,6 +40,8 @@ const publicProfile = (pr) => ({ name: pr.name, money: pr.money, kills: pr.kills
 const app = express();
 // свои картинки (иконки оружия и снаряжения) — папка custom/, сборка её не трогает
 app.use(express.static(path.join(__dirname, 'custom')));
+// фото-текстуры (CC0) лежат в исходниках клиента; в dist/ их копия не коммитится, чтобы не раздувать репозиторий
+app.use('/textures', express.static(path.join(__dirname, 'client', 'public', 'textures'), { maxAge: '1d' }));
 app.use(express.static(path.join(__dirname, 'dist')));                 // 3D-клиент (собранный Vite)
 app.use('/shared', express.static(path.join(__dirname, 'shared')));    // общие карты и настройки
 app.use('/classic', express.static(path.join(__dirname, 'classic')));  // старая 2D-версия для слабых устройств

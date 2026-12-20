@@ -1,0 +1,6 @@
+Фото-текстуры: Poly Haven (https://polyhaven.com), лицензия CC0 — можно свободно использовать, в том числе в коммерческих проектах.
+Уменьшены до 1024/512 px и пережаты в WebP для телефонов.
+Соответствие: sand=sand_01, darksand=brown_mud_dry, stone=sandstone_blocks_05, concrete=brushed_concrete, tiles=large_grey_tiles,
+asphalt=asphalt_02, metal=metal_plate, plaster=concrete_wall_004 (обесцвечена), wood=wood_planks, corrugated=corrugated_iron (обесцвечена),
+fabric=rough_linen (обесцвечена), rock=rock_boulder_dry (обесцвечена), grass=leafy_grass, mud=forest_ground_04, snow=snow_02,
+regolith=moon_dusted_02, marsdust=terrain_red_01, office=floor_tiles_08, carpet=dirty_carpet (обесцвечена), bark=bark_brown_02.

@@ -1,0 +1,15 @@
+// Maven Central иногда отвечает серверам GitHub «429 Too Many Requests».
+// Это зеркало Maven Central от Google: подменяем адрес во всех проектах сборки.
+def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def swap = { repos ->
+    repos.all { r ->
+        if (r instanceof MavenArtifactRepository && r.url.toString().contains('repo.maven.apache.org')) r.url = MIRROR
+    }
+}
+beforeSettings { settings ->
+    swap(settings.pluginManagement.repositories)
+}
+allprojects {
+    swap(buildscript.repositories)
+    swap(repositories)
+}

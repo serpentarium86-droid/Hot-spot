@@ -30,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
 
       - name: Зависимости
         run: |
@@ -53,7 +54,12 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          # до 3 попыток: Maven Central иногда временно отказывает (ошибка 429)
+          for i in 1 2 3; do
+            ./gradlew assembleDebug --no-daemon --init-script ../apk/mirror.gradle && break
+            [ $i = 3 ] && exit 1
+            echo "Попытка $i не удалась, жду 60 секунд…"; sleep 60
+          done
           cp app/build/outputs/apk/debug/app-debug.apk ../HotSpot.apk
 
       - uses: actions/upload-artifact@v4

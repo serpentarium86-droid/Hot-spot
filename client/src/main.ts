@@ -23,7 +23,9 @@ async function boot(): Promise<void> {
   // размер текстур зависит от качества: телефонам хватает 256², компьютерам — 512²
   const q = loadQuality().preset;
   const size = q.name === 'low' ? 128 : q.name === 'medium' ? 256 : 512;
-  await bakeAll(size, (k) => progress(k * 0.75, `Рисую текстуры… ${Math.round(k * 100)}%`));
+  // фото-текстуры (1K): на слабых пресетах уменьшаем до 512², чтобы влезть в видеопамять телефона
+  const photoSize = q.name === 'low' || q.name === 'medium' ? 512 : 1024;
+  await bakeAll(size, photoSize, (k) => progress(k * 0.75, `Загружаю текстуры… ${Math.round(k * 100)}%`));
   progress(0.8, 'Строю карту…');
   await new Promise((r) => setTimeout(r, 30)); // дать браузеру перерисовать полосу
   const game = new Game(document.getElementById('view') as HTMLElement);

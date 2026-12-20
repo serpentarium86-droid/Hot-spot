@@ -205,60 +205,102 @@ const RECIPES: Record<string, () => Recipe> = {
   },
 };
 
-export type TexName = keyof typeof RECIPES;
+/** Перекрашенный процедурный рецепт — запасной вариант для фото-материалов, если картинки не загрузились. */
+const tinted = (base: string, col: string, tile?: number): (() => Recipe) => () => {
+  const r = RECIPES[base](), t = hex(col);
+  return { ...r, tile: tile ?? r.tile, fn: (u, v) => { const s = r.fn(u, v); return { ...s, c: [s.c[0] * t[0] / 255, s.c[1] * t[1] / 255, s.c[2] * t[2] / 255] }; } };
+};
+Object.assign(RECIPES, {
+  grass: tinted('darksand', '#6f9e48'), mud: tinted('darksand', '#8a6a48'), snow: tinted('plaster', '#f3f7ff'),
+  regolith: tinted('concrete', '#a9a9ad'), marsdust: tinted('sand', '#e0805a'), office: tinted('tiles', '#dcd8d0'),
+  carpet: tinted('fabric', '#ffffff', 0.6), bark: tinted('wood', '#6b5236'),
+});
+
+export type TexName = keyof typeof RECIPES | 'grass' | 'mud' | 'snow' | 'regolith' | 'marsdust' | 'office' | 'carpet' | 'bark';
 export const TEXTURE_NAMES = Object.keys(RECIPES) as TexName[];
+/** Какие материалы получили фото-текстуры (для отладки и подбора тона). */
+export const PHOTO = new Set<string>();
 
 const cache = new Map<string, PbrSet>();
 
 /**
- * Свои картинки вместо процедурных (необязательно).
- * Положи PNG в client/public/textures/<имя>/<имя>_<канал>.png и перечисли их в client/public/textures/manifest.json:
- *   { "sand": ["albedo", "normal"], "wood": ["albedo"] }
- * Каналы: albedo (цвет), normal, roughness, ao. Чего нет в манифесте — рисуется кодом, как раньше.
- * Картинки должны быть бесшовными (tileable), иначе на полу будут видны стыки.
+ * Фото-текстуры (CC0 с Poly Haven) и свои картинки вместо процедурных.
+ * Лежат в client/public/textures/<имя>/<имя>_<канал>.<ext> и перечислены в client/public/textures/manifest.json.
+ * Формат записи:
+ *   "sand": { "tile": 1.5, "ext": "webp", "maps": ["albedo", "normal", "arm"] }   — tile = сколько метров на один повтор
+ *   "wood": ["albedo"]                                                            — старый формат (PNG)
+ * Каналы: albedo (цвет), normal (OpenGL), roughness, ao, arm (R = AO, G = шероховатость — как в glTF).
+ * Чего нет в манифесте — рисуется кодом, как раньше. Картинки должны быть бесшовными (tileable).
  */
-type Channel = 'albedo' | 'normal' | 'roughness' | 'ao';
-const SLOT: Record<Channel, keyof Pick<PbrSet, 'map' | 'normalMap' | 'roughnessMap' | 'aoMap'>> = { albedo: 'map', normal: 'normalMap', roughness: 'roughnessMap', ao: 'aoMap' };
+type Channel = 'albedo' | 'normal' | 'roughness' | 'ao' | 'arm';
+type Slot = keyof Pick<PbrSet, 'map' | 'normalMap' | 'roughnessMap' | 'aoMap'>;
+const SLOTS: Record<Channel, Slot[]> = { albedo: ['map'], normal: ['normalMap'], roughness: ['roughnessMap'], ao: ['aoMap'], arm: ['roughnessMap', 'aoMap'] };
+type Entry = Channel[] | { tile?: number; ext?: string; maps: Channel[] };
 
-async function loadOverrides(onProgress: (k: number) => void): Promise<void> {
-  let manifest: Record<string, Channel[]>;
-  try {
-    const r = await fetch('textures/manifest.json', { cache: 'no-cache' });
-    if (!r.ok) return;
-    manifest = await r.json() as Record<string, Channel[]>;
-  } catch { return; }
-  const jobs = Object.entries(manifest).flatMap(([name, chans]) => chans.map((ch) => ({ name, ch })))
-    .filter(({ name, ch }) => cache.has(name) && SLOT[ch]);
+/** Картинка → текстура; если она больше maxSize, уменьшаем на канвасе (экономия видеопамяти на телефонах). */
+function toTexture(img: HTMLImageElement, maxSize: number, srgb: boolean): THREE.Texture {
+  let src: HTMLImageElement | HTMLCanvasElement = img;
+  if (img.naturalWidth > maxSize) {
+    const c = document.createElement('canvas');
+    c.width = maxSize; c.height = Math.round(maxSize * img.naturalHeight / img.naturalWidth);
+    const g = c.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    src = c;
+  }
+  const t = new THREE.Texture(src);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 8;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+let manifestP: Promise<Record<string, Entry> | null> | null = null;
+function loadManifest(): Promise<Record<string, Entry> | null> {
+  return (manifestP ??= fetch('textures/manifest.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() as Promise<Record<string, Entry>> : null)).catch(() => null));
+}
+
+async function loadOverrides(maxSize: number, onProgress: (k: number) => void): Promise<void> {
+  const manifest = await loadManifest();
+  if (!manifest) return;
+  const jobs = Object.entries(manifest).flatMap(([name, e]) => {
+    const maps = Array.isArray(e) ? e : e.maps, ext = Array.isArray(e) ? 'png' : e.ext ?? 'png';
+    if (!Array.isArray(e) && e.tile && cache.has(name)) cache.get(name)!.tile = e.tile;
+    return maps.map((ch) => ({ name, ch, ext }));
+  }).filter(({ name, ch }) => cache.has(name) && SLOTS[ch]);
   let done = 0;
-  await Promise.all(jobs.map(async ({ name, ch }) => {
+  await Promise.all(jobs.map(async ({ name, ch, ext }) => {
     try {
       const img = new Image();
       img.decoding = 'async';
-      img.src = `textures/${name}/${name}_${ch}.png`;
+      img.src = `textures/${name}/${name}_${ch}.${ext}`;
       await img.decode();
-      const t = new THREE.Texture(img);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-      t.anisotropy = 8;
-      t.colorSpace = ch === 'albedo' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.needsUpdate = true;
-      cache.get(name)![SLOT[ch]] = t;
+      const t = toTexture(img, ch === 'albedo' ? maxSize : Math.min(maxSize, 512), ch === 'albedo');
+      const set = cache.get(name)!;
+      for (const slot of SLOTS[ch]) set[slot] = t;
+      if (ch === 'albedo') PHOTO.add(name);
     } catch (e) {
-      console.warn(`Текстура ${name}_${ch}.png не загрузилась, оставляю процедурную`, e);
+      console.warn(`Текстура ${name}_${ch}.${ext} не загрузилась, оставляю процедурную`, e);
     }
     onProgress(++done / jobs.length);
   }));
 }
 
 /** Запекает все текстуры по одной, отдавая управление браузеру между ними (для прогресс-бара). */
-export async function bakeAll(size: number, onProgress: (k: number) => void): Promise<void> {
+export async function bakeAll(size: number, photoSize: number, onProgress: (k: number) => void): Promise<void> {
   let i = 0;
+  const manifest = await loadManifest();
   for (const name of TEXTURE_NAMES) {
-    if (!cache.has(name)) cache.set(name, bake(size, RECIPES[name]()));
-    onProgress((++i / TEXTURE_NAMES.length) * 0.9);
+    // если есть фото-цвет, процедурный набор нужен только как запасной — печём крошечный
+    const e = manifest?.[name], photo = !!e && (Array.isArray(e) ? e : e.maps).includes('albedo');
+    if (!cache.has(name)) cache.set(name, bake(photo ? 32 : size, RECIPES[name]()));
+    onProgress((++i / TEXTURE_NAMES.length) * 0.5);
     await new Promise((r) => setTimeout(r, 0));
   }
-  await loadOverrides((k) => onProgress(0.9 + k * 0.1));
+  await loadOverrides(photoSize, (k) => onProgress(0.5 + k * 0.5));
   onProgress(1);
 }
 

@@ -56,7 +56,8 @@ bash start.sh
 | `client/src/main.ts` | Точка входа: шрифты → запекание текстур с прогрессом → игра |
 | `client/src/engine/` | `Game.ts` (главный цикл), `Net.ts` (сеть), `Input.ts` (джойстики, мышь), `Quality.ts` (пресеты), `types.ts` |
 | `client/src/render/` | `World.ts` (сборка карты из геометрии), `Character.ts` (боец), `CameraRig.ts`, `Environment.ts` (солнце, небо, туман, отражения), `PostFX.ts` (постобработка) |
-| `client/src/assets/` | Процедурные PBR-текстуры, материалы, модели бойца (скелет + анимации) и оружия |
+| `client/src/assets/` | PBR-текстуры (фото + процедурные запасные), материалы, модели бойца (скелет + анимации) и оружия |
+| `client/public/textures/` | Фото-текстуры CC0 (Poly Haven), WebP 1K + `manifest.json` (метры на повтор, каналы albedo/normal/arm). Сервер раздаёт их отсюда, в `dist/` копия не коммитится |
 | `client/src/shaders/` | Патчи шейдеров: растворение, вспышка, контур, ветер, triplanar, вода, энергия; туман войны |
 | `client/src/fx/` | Частицы, трассеры, декали (следы, дыры, копоть) |
 | `client/src/ui/` | Интерфейс, стили, SVG-иконки |

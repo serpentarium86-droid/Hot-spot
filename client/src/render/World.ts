@@ -38,10 +38,10 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   // ---------- Пол ----------
   const floorMat: Record<string, THREE.Material> = { sand: M_.sand, darksand: M_.darksand, stone: M_.stone, concrete: M_.concrete, tiles: M_.tiles, asphalt: M_.asphalt, metal: M_.metal,
     // покрытия случайных карт: те же текстуры, перекрашенные под тему
-    grass: cached('f-grass', () => pbr('darksand', { color: '#6f9e48' })), mud: cached('f-mud', () => pbr('darksand', { color: '#8a6a48' })),
-    snow: cached('f-snow', () => pbr('plaster', { color: '#f3f7ff', roughness: 0.9 })), ice: cached('f-ice', () => pbr('stone', { color: '#cfe9fa', roughness: 0.2 })),
-    regolith: cached('f-regolith', () => pbr('concrete', { color: '#a9a9ad' })), marsdust: cached('f-mars', () => pbr('sand', { color: '#e0805a' })),
-    office: cached('f-office', () => pbr('tiles', { color: '#dcd8d0' })), carpet: cached('f-carpet', () => pbr('fabric', { color: '#58627a' })) };
+    grass: cached('f-grass', () => pbr('grass')), mud: cached('f-mud', () => pbr('mud')),
+    snow: cached('f-snow', () => pbr('snow', { roughness: 0.9 })), ice: cached('f-ice', () => pbr('snow', { color: '#e4f3ff', roughness: 0.45 })),
+    regolith: cached('f-regolith', () => pbr('regolith')), marsdust: cached('f-mars', () => pbr('marsdust')),
+    office: cached('f-office', () => pbr('office')), carpet: cached('f-carpet', () => pbr('carpet', { color: '#6a7590' })) };
   const ground = new GeometryBatcher(25);
   map.floors.forEach((f, i) => {
     // разбиваем большой пол на плитки 10 м — чтобы работало отсечение по камере
@@ -67,7 +67,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   // ---------- Препятствия ----------
   const rockGeoBig = makeRock(2, 5);
   const wallMat = cached('wall-' + map.wallColor, () => pbr('plaster', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.35) }));
-  const capMat = cached('cap-' + map.wallColor, () => paint(new THREE.Color(map.wallColor).multiplyScalar(0.7), 0.9));
+  const capMat = cached('cap-' + map.wallColor, () => pbr('concrete', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.25) }));
   for (const o of map.walls) buildObstacle(o);
 
   function buildObstacle(o: Obstacle): void {
@@ -158,7 +158,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
       }
       case 'tree': { // джунгли: толстый ствол, корни и крона высоко над головой
         const r = Math.min(w, d) * 0.32;
-        const bark = cached('bark', () => pbr('wood', { color: '#6b5236', normalScale: 2 }));
+        const bark = cached('bark', () => pbr('bark', { normalScale: 1.5 }));
         const leaves = cached('jungle-leaf', () => { const m = paint('#3f7a32', 0.85); patchWind(m, 0.06); return m; });
         batch.add(bark, cylinder(r * 0.8, r * 1.25, 5.2, 10, M.at(cx, 2.6, cz)));
         for (let k = 0; k < 4; k++) { const a = k * 1.57 + rnd(); batch.add(bark, cylinder(0.08, r * 0.45, 1.1, 6, M.at(cx + Math.cos(a) * r, 0.3, cz + Math.sin(a) * r, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9))); }
