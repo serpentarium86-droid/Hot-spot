@@ -142,13 +142,51 @@ export class Character {
     m.skin.color.set(kind === 'boss' ? '#8f9b6e' : kind === 'brute' ? '#7d8a6a' : '#9aa77e');
     m.skin.roughness = 0.9;
     // ночью зомби должны читаться: лёгкое мертвенное свечение кожи
-    m.skin.emissive.set('#3d5a22'); m.skin.emissiveIntensity = 0.55;
-    m.uniform.emissive.set('#1c2414'); m.uniform.emissiveIntensity = 0.4;
+    m.skin.emissive.set('#4f7a2a'); m.skin.emissiveIntensity = 1.1;
+    m.uniform.emissive.set('#2a3320'); m.uniform.emissiveIntensity = 0.9;
+    m.pants.emissive.set('#1a1d22'); m.pants.emissiveIntensity = 0.8;
     m.vest.color.set(kind === 'runner' ? '#3b3a36' : '#4a3f35');
     m.gear.color.set('#3a332b');
     m.dark.color.set('#231d18');
     this.helmet.visible = false; this.medkit.visible = false;
     this.rig.mesh.scale.setScalar(1.2 * scale);
+    // у каждого зомби своя одежда: оттенок по id
+    let h = 0; for (const ch of this.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const shirts = ['#8aa0b4', '#b4846a', '#7a9a6a', '#9a6a84', '#b4a88a', '#6a80a8', '#a8905a', '#c0c0b8'];
+    if (kind === 'walker' || kind === 'runner') m.uniform.color.set(shirts[h % shirts.length]);
+    m.pants.color.set(['#2f3540', '#3a3328', '#2a2f2a', '#40382f'][(h >> 3) % 4]);
+    // светящиеся глаза — ночью видно издалека
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#331100', emissive: kind === 'boss' ? '#ff3010' : '#ffd23a', emissiveIntensity: 9, toneMapped: false });
+    for (const sx of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat);
+      e.position.set(sx * 0.06, 0.05, 0.125);
+      this.rig.bones.head.add(e);
+    }
+    // пятна крови и рваные лоскуты на груди и спине
+    const blood = new THREE.MeshStandardMaterial({ color: '#4a0a08', roughness: 0.35, metalness: 0.1 });
+    const rag = new THREE.MeshStandardMaterial({ color: m.uniform.color.clone().multiplyScalar(0.6), roughness: 0.95, side: THREE.DoubleSide });
+    const rnd = (k: number): number => ((h >> k) & 15) / 15;
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.CircleGeometry(0.06 + rnd(i * 3) * 0.06, 8), blood);
+      const back = i === 2;
+      b.position.set((rnd(i * 5) - 0.5) * 0.18, 0.05 + rnd(i * 2) * 0.15, back ? -0.15 : 0.155);
+      if (back) b.rotation.y = Math.PI;
+      this.rig.bones.chest.add(b);
+    }
+    for (let i = 0; i < 2; i++) {
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.16), rag);
+      r.position.set((i ? 1 : -1) * 0.12, -0.12, 0.13); r.rotation.set(0.3, 0, (i ? -1 : 1) * 0.4);
+      this.rig.bones.spine.add(r);
+    }
+    if (kind === 'brute' || kind === 'boss') {
+      // громила и мясник: фартук/жилет и наплечники
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.03), new THREE.MeshStandardMaterial({ color: kind === 'boss' ? '#5a3a30' : '#3a3a3a', roughness: 0.8 }));
+      apron.position.set(0, -0.1, 0.17); this.rig.bones.chest.add(apron);
+      for (const sx of [-1, 1]) {
+        const pad = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.6, metalness: 0.4 }));
+        pad.position.set(sx * 0.2, 0.12, 0); this.rig.bones.chest.add(pad);
+      }
+    }
     this.tag.visible = false;
     this.hpBar.scale.set(0.9 * Math.min(1.6, scale), 0.11, 1);
     this.hpBar.position.y = 2.3 * scale;

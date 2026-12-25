@@ -438,7 +438,7 @@
       events = [];
     }, TICK);
 
-    return { players, stop() { clearInterval(loop); } };
+    return { players, run, get zombies() { return zombies; }, stop() { clearInterval(loop); } };
   }
 
   const api = { createZombieGame, ZOMBIE_KINDS: KINDS, ZOMBIE_UPGRADES: UPGRADES };

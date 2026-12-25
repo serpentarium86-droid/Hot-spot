@@ -117,13 +117,13 @@ export class CameraRig {
     this.t += dt;
     const fov = this.portrait ? 62 : 48;
     if (this.camera.fov !== fov || this.camera.near !== 0.5) { this.camera.fov = fov; this.camera.near = 0.5; this.camera.updateProjectionMatrix(); }
-    const z = Math.min(this.zoom, 1.1);
+    const z = Math.min(this.zoom, 1.0);
     const cx = streetW / 2 + (hero.x - streetW / 2) * 0.35;
-    const want = new THREE.Vector3(cx, 0, hero.z - 9 * z);
+    const want = new THREE.Vector3(cx, 0, hero.z - 7 * z);
     this.focus.lerp(want, 1 - Math.pow(0.02, dt));
     this.applyShake(dt);
     const off = this.shakeOffset();
-    this.camera.position.set(this.focus.x, (this.portrait ? 15 : 13) * z, this.focus.z + (this.portrait ? 17.5 : 15) * z).add(off);
+    this.camera.position.set(this.focus.x, (this.portrait ? 13 : 12) * z, this.focus.z + (this.portrait ? 15 : 14) * z).add(off);
     this.camera.lookAt(this.focus.x + off.x * 0.5, 0, this.focus.z - 2 + off.z * 0.5);
     this.camera.rotateZ(this.noise(4) * this.trauma * this.trauma * 0.03);
   }

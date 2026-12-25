@@ -7,6 +7,7 @@ import { createWaterMaterial, patchTriplanar, patchWind } from '../shaders/patch
 import type { MapDef, Obstacle } from '../engine/types';
 import { PX } from '../engine/types';
 import type { QualityPreset } from '../engine/Quality';
+import { buildZStreet, zstreetOwns } from './ZStreet';
 
 /** Что ещё нужно игре от построенного мира. */
 export interface WorldInfo {
@@ -68,7 +69,9 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
   const rockGeoBig = makeRock(2, 5);
   const wallMat = cached('wall-' + map.wallColor, () => pbr('plaster', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.35) }));
   const capMat = cached('cap-' + map.wallColor, () => pbr('plaster', { color: new THREE.Color(map.wallColor).lerp(new THREE.Color('#ffffff'), 0.25) }));
-  for (const o of map.walls) buildObstacle(o);
+  const zst = mapId === 'zstreet';
+  for (const o of map.walls) if (!(zst && zstreetOwns(o))) buildObstacle(o);
+  if (zst) buildZStreet(map, batch, info, q, rnd);
 
   function buildObstacle(o: Obstacle): void {
     const x = o.x * PX, z = o.y * PX, w = o.w * PX, d = o.h * PX, cx = x + w / 2, cz = z + d / 2;
@@ -306,7 +309,7 @@ export function buildWorld(map: MapDef, mapId: string, q: QualityPreset): WorldI
 
   // Бочки (на Заводе часть горит)
   const barrelMat = cached('barrel', () => pbr('corrugated', { color: '#3f5f7a', normalScale: 0.4 }));
-  const barrelSpots = mapId === 'zstreet' ? 8 : mapId === 'zavod' ? 14 : mapId === 'sklad' ? 8 : gen ? (theme === 'desert' || theme === 'arctic' ? 3 : 0) : 3;
+  const barrelSpots = mapId === 'zstreet' ? 4 : mapId === 'zavod' ? 14 : mapId === 'sklad' ? 8 : gen ? (theme === 'desert' || theme === 'arctic' ? 3 : 0) : 3;
   for (let i = 0, tries = 0; i < barrelSpots && tries < 400; tries++) {
     const px = 3 + rnd() * (W - 6), pz = 3 + rnd() * (D - 6);
     // ставим бочки у стен: рядом с препятствием, но не внутри

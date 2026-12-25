@@ -51,7 +51,8 @@ function boot(): { connect(): Socket } {
   let t = 0;
   const saveProfiles = (): void => { clearTimeout(t); t = window.setTimeout(() => localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)), 500); };
   addEventListener('pagehide', () => localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)));
-  createGame({ io, config: CONFIG, maps: { MAPS, MAP_ORDER }, mapgen: { generateMap, randomMapId: (window as unknown as { randomMapId: unknown }).randomMapId }, profiles, saveProfiles, env: {} });
+  const core = createGame({ io, config: CONFIG, maps: { MAPS, MAP_ORDER }, mapgen: { generateMap, randomMapId: (window as unknown as { randomMapId: unknown }).randomMapId }, profiles, saveProfiles, env: {} });
+  if (new URLSearchParams(location.search).has('debug')) (window as unknown as { core: unknown }).core = core;   // для отладки из консоли
 
   let n = 0;
   started = {
